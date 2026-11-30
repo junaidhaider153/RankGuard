@@ -1,0 +1,422 @@
+{
+  "scope": "training_forward_folds_only_[0,24712)",
+  "served_variant": "A_no_regime",
+  "adr009_regime_check": {
+    "two_null_sd_threshold": 0.004647,
+    "logreg_A_full_vs_A_no_regime": {
+      "fold_diffs": [
+        0.01174,
+        0.001829,
+        -0.009806
+      ],
+      "mean_diff": 0.001254,
+      "a_wins": 2,
+      "b_wins": 1,
+      "ties": 0
+    },
+    "hgb_A_full_vs_A_no_regime": {
+      "fold_diffs": [
+        -0.005079,
+        -0.004835,
+        -0.012819
+      ],
+      "mean_diff": -0.007578,
+      "a_wins": 0,
+      "b_wins": 3,
+      "ties": 0
+    },
+    "keep_regime_features": false
+  },
+  "signal_gate_g0": {
+    "null_draws": 300,
+    "null_seed": 2026,
+    "fold_prevalences": [
+      0.054445,
+      0.060563,
+      0.059135
+    ],
+    "null_mean": 0.059657,
+    "null_sd": 0.002324,
+    "null_p95": 0.063681
+  },
+  "baseline_comparison_table": [
+    {
+      "name": "DummyClassifier(A_no_regime)",
+      "algorithm": "DummyClassifier",
+      "comparable": true,
+      "fold_aps": [
+        0.054445,
+        0.060563,
+        0.059135
+      ],
+      "mean_ap": 0.058048,
+      "score_spread": 0.002613,
+      "mean_auc": null,
+      "mean_brier": null,
+      "fit_seconds": 1.5781,
+      "predict_seconds": 0.3645,
+      "peak_memory_mb": 10.198,
+      "oob_scores_diagnostic": null,
+      "g0_verdict": "NO_DETECTABLE_SIGNAL",
+      "paired_diff_vs_dummy": {
+        "fold_diffs": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_diff": 0.0,
+        "a_wins": 0,
+        "b_wins": 0,
+        "ties": 3
+      },
+      "paired_diff_vs_best": {
+        "fold_diffs": [
+          -0.000709,
+          -0.004273,
+          -0.002394
+        ],
+        "mean_diff": -0.002459,
+        "a_wins": 0,
+        "b_wins": 3,
+        "ties": 0
+      },
+      "warnings": ""
+    },
+    {
+      "name": "LogisticRegression(A_no_regime)",
+      "algorithm": "LogisticRegression",
+      "comparable": true,
+      "fold_aps": [
+        0.055141,
+        0.064174,
+        0.059895
+      ],
+      "mean_ap": 0.059736,
+      "score_spread": 0.003689,
+      "mean_auc": null,
+      "mean_brier": null,
+      "fit_seconds": 1.6886,
+      "predict_seconds": 0.3592,
+      "peak_memory_mb": 10.197,
+      "oob_scores_diagnostic": null,
+      "g0_verdict": "NO_DETECTABLE_SIGNAL",
+      "paired_diff_vs_dummy": {
+        "fold_diffs": [
+          0.000696,
+          0.003611,
+          0.00076
+        ],
+        "mean_diff": 0.001689,
+        "a_wins": 3,
+        "b_wins": 0,
+        "ties": 0
+      },
+      "paired_diff_vs_best": {
+        "fold_diffs": [
+          -1.3e-05,
+          -0.000662,
+          -0.001634
+        ],
+        "mean_diff": -0.00077,
+        "a_wins": 0,
+        "b_wins": 3,
+        "ties": 0
+      },
+      "warnings": ""
+    },
+    {
+      "name": "DecisionTreeClassifier(A_no_regime)",
+      "algorithm": "DecisionTreeClassifier",
+      "comparable": true,
+      "fold_aps": [
+        0.056592,
+        0.059661,
+        0.059665
+      ],
+      "mean_ap": 0.058639,
+      "score_spread": 0.001448,
+      "mean_auc": null,
+      "mean_brier": null,
+      "fit_seconds": 1.6341,
+      "predict_seconds": 0.3577,
+      "peak_memory_mb": 10.194,
+      "oob_scores_diagnostic": null,
+      "g0_verdict": "NO_DETECTABLE_SIGNAL",
+      "paired_diff_vs_dummy": {
+        "fold_diffs": [
+          0.002147,
+          -0.000902,
+          0.00053
+        ],
+        "mean_diff": 0.000592,
+        "a_wins": 2,
+        "b_wins": 1,
+        "ties": 0
+      },
+      "paired_diff_vs_best": {
+        "fold_diffs": [
+          0.001438,
+          -0.005175,
+          -0.001864
+        ],
+        "mean_diff": -0.001867,
+        "a_wins": 1,
+        "b_wins": 2,
+        "ties": 0
+      },
+      "warnings": ""
+    },
+    {
+      "name": "RandomForestClassifier(A_no_regime)",
+      "algorithm": "RandomForestClassifier",
+      "comparable": true,
+      "fold_aps": [
+        0.052951,
+        0.064214,
+        0.06169
+      ],
+      "mean_ap": 0.059618,
+      "score_spread": 0.004826,
+      "mean_auc": null,
+      "mean_brier": null,
+      "fit_seconds": 7.1181,
+      "predict_seconds": 0.5615,
+      "peak_memory_mb": 10.195,
+      "oob_scores_diagnostic": null,
+      "g0_verdict": "NO_DETECTABLE_SIGNAL",
+      "paired_diff_vs_dummy": {
+        "fold_diffs": [
+          -0.001494,
+          0.003651,
+          0.002555
+        ],
+        "mean_diff": 0.001571,
+        "a_wins": 2,
+        "b_wins": 1,
+        "ties": 0
+      },
+      "paired_diff_vs_best": {
+        "fold_diffs": [
+          -0.002203,
+          -0.000622,
+          0.000161
+        ],
+        "mean_diff": -0.000888,
+        "a_wins": 1,
+        "b_wins": 2,
+        "ties": 0
+      },
+      "warnings": "OOB score recorded as optimistic ordered-data diagnostic only"
+    },
+    {
+      "name": "HistGradientBoostingClassifier(A_no_regime)",
+      "algorithm": "HistGradientBoostingClassifier",
+      "comparable": true,
+      "fold_aps": [
+        0.055154,
+        0.064836,
+        0.061529
+      ],
+      "mean_ap": 0.060506,
+      "score_spread": 0.004018,
+      "mean_auc": null,
+      "mean_brier": null,
+      "fit_seconds": 2.8311,
+      "predict_seconds": 0.3853,
+      "peak_memory_mb": 10.195,
+      "oob_scores_diagnostic": null,
+      "g0_verdict": "NO_DETECTABLE_SIGNAL",
+      "paired_diff_vs_dummy": {
+        "fold_diffs": [
+          0.000709,
+          0.004273,
+          0.002394
+        ],
+        "mean_diff": 0.002459,
+        "a_wins": 3,
+        "b_wins": 0,
+        "ties": 0
+      },
+      "paired_diff_vs_best": {
+        "fold_diffs": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mean_diff": 0.0,
+        "a_wins": 0,
+        "b_wins": 0,
+        "ties": 3
+      },
+      "warnings": ""
+    },
+    {
+      "name": "KNeighborsClassifier(A_no_regime_subsample)",
+      "algorithm": "KNeighborsClassifier",
+      "comparable": false,
+      "fold_aps": [
+        0.069623,
+        0.057122,
+        0.061614
+      ],
+      "mean_ap": 0.062786,
+      "score_spread": 0.005171,
+      "mean_auc": null,
+      "mean_brier": null,
+      "fit_seconds": 0.9461,
+      "predict_seconds": 1.5194,
+      "peak_memory_mb": 368.195,
+      "oob_scores_diagnostic": null,
+      "g0_verdict": "NO_DETECTABLE_SIGNAL",
+      "paired_diff_vs_dummy": {
+        "fold_diffs": [
+          0.015178,
+          -0.003441,
+          0.002479
+        ],
+        "mean_diff": 0.004739,
+        "a_wins": 2,
+        "b_wins": 1,
+        "ties": 0
+      },
+      "paired_diff_vs_best": {
+        "fold_diffs": [
+          0.014469,
+          -0.007714,
+          8.5e-05
+        ],
+        "mean_diff": 0.00228,
+        "a_wins": 2,
+        "b_wins": 1,
+        "ties": 0
+      },
+      "warnings": "NON_COMPARABLE: fixed subsample <=8000/2000"
+    }
+  ],
+  "shortlist_decision": {
+    "overall_verdict": "NO_DETECTABLE_SIGNAL",
+    "ranking_claims_supported": false,
+    "ranking_claims_label": "unsupported",
+    "verdicts": {
+      "DummyClassifier(A_no_regime)": "NO_DETECTABLE_SIGNAL",
+      "LogisticRegression(A_no_regime)": "NO_DETECTABLE_SIGNAL",
+      "DecisionTreeClassifier(A_no_regime)": "NO_DETECTABLE_SIGNAL",
+      "RandomForestClassifier(A_no_regime)": "NO_DETECTABLE_SIGNAL",
+      "HistGradientBoostingClassifier(A_no_regime)": "NO_DETECTABLE_SIGNAL",
+      "KNeighborsClassifier(A_no_regime_subsample)": "NO_DETECTABLE_SIGNAL"
+    },
+    "best_comparable_candidate": "HistGradientBoostingClassifier(A_no_regime)",
+    "best_comparable_mean_ap": 0.060506,
+    "tie_margin_in_null_sd": 1.0,
+    "tie_set": [
+      "LogisticRegression(A_no_regime)",
+      "DecisionTreeClassifier(A_no_regime)",
+      "RandomForestClassifier(A_no_regime)",
+      "HistGradientBoostingClassifier(A_no_regime)"
+    ],
+    "simplest_tied_candidate": "LogisticRegression(A_no_regime)",
+    "shortlisted_candidates": [
+      "LogisticRegression(A_no_regime)",
+      "DecisionTreeClassifier(A_no_regime)"
+    ]
+  },
+  "intentional_failed_run": {
+    "run_id": "895d3c4135b8",
+    "status": "failed",
+    "warnings": "Intentional invalid hyperparameter run to verify failure logging | InvalidParameterError: The 'C' parameter of LogisticRegression must be a float in the range (0.0, inf]. Got -1.0 instead."
+  },
+  "curves": {
+    "variant": "A_no_regime",
+    "tree_depth_curve": [
+      {
+        "max_depth": 2,
+        "train_mean_ap": 0.044118,
+        "val_mean_ap": 0.058934
+      },
+      {
+        "max_depth": 4,
+        "train_mean_ap": 0.049843,
+        "val_mean_ap": 0.059542
+      },
+      {
+        "max_depth": 6,
+        "train_mean_ap": 0.061787,
+        "val_mean_ap": 0.0591
+      },
+      {
+        "max_depth": 8,
+        "train_mean_ap": 0.074445,
+        "val_mean_ap": 0.060018
+      },
+      {
+        "max_depth": 12,
+        "train_mean_ap": 0.104624,
+        "val_mean_ap": 0.059012
+      },
+      {
+        "max_depth": 20,
+        "train_mean_ap": 0.129217,
+        "val_mean_ap": 0.059241
+      }
+    ],
+    "logreg_c_curve": [
+      {
+        "C": 0.01,
+        "train_mean_ap": 0.049647,
+        "val_mean_ap": 0.062765
+      },
+      {
+        "C": 0.1,
+        "train_mean_ap": 0.051313,
+        "val_mean_ap": 0.061392
+      },
+      {
+        "C": 0.5,
+        "train_mean_ap": 0.051194,
+        "val_mean_ap": 0.059736
+      },
+      {
+        "C": 1.0,
+        "train_mean_ap": 0.051096,
+        "val_mean_ap": 0.059892
+      },
+      {
+        "C": 5.0,
+        "train_mean_ap": 0.051325,
+        "val_mean_ap": 0.05996
+      },
+      {
+        "C": 20.0,
+        "train_mean_ap": 0.051303,
+        "val_mean_ap": 0.059938
+      }
+    ],
+    "prefix_learning_curve": [
+      {
+        "prefix_rows": 5000,
+        "prefix_prevalence": 0.029,
+        "logreg_val_ap": 0.0564,
+        "hgb_val_ap": 0.065441
+      },
+      {
+        "prefix_rows": 10000,
+        "prefix_prevalence": 0.0334,
+        "logreg_val_ap": 0.059974,
+        "hgb_val_ap": 0.06161
+      },
+      {
+        "prefix_rows": 14904,
+        "prefix_prevalence": 0.040325,
+        "logreg_val_ap": 0.061317,
+        "hgb_val_ap": 0.058594
+      },
+      {
+        "prefix_rows": 19808,
+        "prefix_prevalence": 0.045335,
+        "logreg_val_ap": 0.059895,
+        "hgb_val_ap": 0.061529
+      }
+    ],
+    "confounding_caveat": "Chronological prefixes confound training sample size with temporal regime (telephone-only May-Jun in [0, 10000) vs cellular Jul-Aug after row 12,356)."
+  }
+}

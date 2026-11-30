@@ -1,0 +1,697 @@
+{
+ "protocol": "dev rows [0,32950) only; EDA stats on train [0,24712) only",
+ "blocks": {
+  "train": {
+   "rows": 24712,
+   "positives": 1188,
+   "prevalence": 0.0481
+  },
+  "calibration": {
+   "rows": 4119,
+   "positives": 418,
+   "prevalence": 0.1015
+  },
+  "policy_validation": {
+   "rows": 4119,
+   "positives": 494,
+   "prevalence": 0.1199
+  }
+ },
+ "month_runs": {
+  "train": [
+   {
+    "month": "may",
+    "start": 0,
+    "end": 7763
+   },
+   {
+    "month": "jun",
+    "start": 7763,
+    "end": 12137
+   },
+   {
+    "month": "jul",
+    "start": 12137,
+    "end": 18822
+   },
+   {
+    "month": "aug",
+    "start": 18822,
+    "end": 23997
+   },
+   {
+    "month": "oct",
+    "start": 23997,
+    "end": 24064
+   },
+   {
+    "month": "nov",
+    "start": 24064,
+    "end": 24712
+   }
+  ],
+  "calibration": [
+   {
+    "month": "nov",
+    "start": 24712,
+    "end": 27680
+   },
+   {
+    "month": "mar",
+    "start": 27690,
+    "end": 27972
+   },
+   {
+    "month": "apr",
+    "start": 27972,
+    "end": 28831
+   }
+  ],
+  "policy_validation": [
+   {
+    "month": "apr",
+    "start": 28831,
+    "end": 30430
+   },
+   {
+    "month": "may",
+    "start": 30430,
+    "end": 32950
+   }
+  ]
+ },
+ "train_windows": [
+  {
+   "rows": "[0,3089)",
+   "prevalence": 0.0233,
+   "pct_pdays_999": 1.0,
+   "pct_cellular": 0.0,
+   "euribor3m_median": 4.856,
+   "months": {
+    "may": 1.0
+   }
+  },
+  {
+   "rows": "[3089,6178)",
+   "prevalence": 0.0359,
+   "pct_pdays_999": 1.0,
+   "pct_cellular": 0.0,
+   "euribor3m_median": 4.857,
+   "months": {
+    "may": 1.0
+   }
+  },
+  {
+   "rows": "[6178,9267)",
+   "prevalence": 0.0401,
+   "pct_pdays_999": 1.0,
+   "pct_cellular": 0.0,
+   "euribor3m_median": 4.864,
+   "months": {
+    "may": 0.513,
+    "jun": 0.487
+   }
+  },
+  {
+   "rows": "[9267,12356)",
+   "prevalence": 0.0408,
+   "pct_pdays_999": 1.0,
+   "pct_cellular": 0.0,
+   "euribor3m_median": 4.96,
+   "months": {
+    "jun": 0.929,
+    "jul": 0.071
+   }
+  },
+  {
+   "rows": "[12356,15445)",
+   "prevalence": 0.066,
+   "pct_pdays_999": 1.0,
+   "pct_cellular": 0.8896,
+   "euribor3m_median": 4.962,
+   "months": {
+    "jul": 1.0
+   }
+  },
+  {
+   "rows": "[15445,18534)",
+   "prevalence": 0.0618,
+   "pct_pdays_999": 1.0,
+   "pct_cellular": 0.877,
+   "euribor3m_median": 4.962,
+   "months": {
+    "jul": 1.0
+   }
+  },
+  {
+   "rows": "[18534,21623)",
+   "prevalence": 0.0609,
+   "pct_pdays_999": 1.0,
+   "pct_cellular": 0.9618,
+   "euribor3m_median": 4.966,
+   "months": {
+    "aug": 0.907,
+    "jul": 0.093
+   }
+  },
+  {
+   "rows": "[21623,24712)",
+   "prevalence": 0.0557,
+   "pct_pdays_999": 0.9981,
+   "pct_cellular": 0.9149,
+   "euribor3m_median": 4.963,
+   "months": {
+    "aug": 0.769,
+    "nov": 0.21,
+    "oct": 0.022
+   }
+  }
+ ],
+ "train_nulls": 0,
+ "train_categories": {
+  "job": {
+   "n_levels": 12,
+   "unknown_pct": 0.01,
+   "counts": {
+    "admin.": 6072,
+    "blue-collar": 6006,
+    "technician": 4392,
+    "services": 2464,
+    "management": 1594,
+    "entrepreneur": 866,
+    "self-employed": 843,
+    "housemaid": 764,
+    "retired": 742,
+    "unemployed": 544,
+    "unknown": 247,
+    "student": 178
+   }
+  },
+  "marital": {
+   "n_levels": 4,
+   "unknown_pct": 0.0016,
+   "counts": {
+    "married": 15792,
+    "single": 6045,
+    "divorced": 2835,
+    "unknown": 40
+   }
+  },
+  "education": {
+   "n_levels": 8,
+   "unknown_pct": 0.0435,
+   "counts": {
+    "university.degree": 6832,
+    "high.school": 5577,
+    "basic.9y": 3748,
+    "professional.course": 3263,
+    "basic.4y": 2736,
+    "basic.6y": 1472,
+    "unknown": 1075,
+    "illiterate": 9
+   }
+  },
+  "default": {
+   "n_levels": 3,
+   "unknown_pct": 0.277,
+   "counts": {
+    "no": 17865,
+    "unknown": 6845,
+    "yes": 2
+   }
+  },
+  "housing": {
+   "n_levels": 3,
+   "unknown_pct": 0.025,
+   "counts": {
+    "yes": 12266,
+    "no": 11829,
+    "unknown": 617
+   }
+  },
+  "loan": {
+   "n_levels": 3,
+   "unknown_pct": 0.025,
+   "counts": {
+    "no": 20367,
+    "yes": 3728,
+    "unknown": 617
+   }
+  },
+  "contact": {
+   "n_levels": 2,
+   "unknown_pct": 0.0,
+   "counts": {
+    "telephone": 13458,
+    "cellular": 11254
+   }
+  },
+  "month": {
+   "n_levels": 6,
+   "unknown_pct": 0.0,
+   "counts": {
+    "may": 7763,
+    "jul": 6685,
+    "aug": 5175,
+    "jun": 4374,
+    "nov": 648,
+    "oct": 67
+   }
+  },
+  "day_of_week": {
+   "n_levels": 5,
+   "unknown_pct": 0.0,
+   "counts": {
+    "mon": 5466,
+    "wed": 4956,
+    "tue": 4934,
+    "thu": 4879,
+    "fri": 4477
+   }
+  },
+  "poutcome": {
+   "n_levels": 3,
+   "unknown_pct": 0.0,
+   "counts": {
+    "nonexistent": 24582,
+    "failure": 124,
+    "success": 6
+   }
+  }
+ },
+ "unseen_vs_train": {
+  "calibration": {
+   "unseen_levels": {
+    "month": [
+     "apr",
+     "dec",
+     "mar"
+    ]
+   },
+   "rows_with_unseen_month": 1151,
+   "rows": 4119
+  },
+  "policy_validation": {
+   "unseen_levels": {
+    "month": [
+     "apr"
+    ]
+   },
+   "rows_with_unseen_month": 1599,
+   "rows": 4119
+  }
+ },
+ "train_numeric": {
+  "age": {
+   "min": 18.0,
+   "p50": 39.0,
+   "p95": 57.0,
+   "p99": 59.0,
+   "max": 61.0,
+   "skew": 0.3,
+   "n_unique": 44
+  },
+  "duration": {
+   "min": 0.0,
+   "p50": 172.0,
+   "p95": 753.0,
+   "p99": 1280.5599999999977,
+   "max": 4918.0,
+   "skew": 3.49,
+   "n_unique": 1388
+  },
+  "campaign": {
+   "min": 1.0,
+   "p50": 2.0,
+   "p95": 9.0,
+   "p99": 17.0,
+   "max": 56.0,
+   "skew": 4.33,
+   "n_unique": 42
+  },
+  "pdays": {
+   "min": 3.0,
+   "p50": 999.0,
+   "p95": 999.0,
+   "p99": 999.0,
+   "max": 999.0,
+   "skew": -64.16,
+   "n_unique": 5
+  },
+  "previous": {
+   "min": 0.0,
+   "p50": 0.0,
+   "p95": 0.0,
+   "p99": 0.0,
+   "max": 1.0,
+   "skew": 13.68,
+   "n_unique": 2
+  },
+  "emp.var.rate": {
+   "min": -0.1,
+   "p50": 1.4,
+   "p95": 1.4,
+   "p99": 1.4,
+   "max": 1.4,
+   "skew": -3.59,
+   "n_unique": 3
+  },
+  "cons.price.idx": {
+   "min": 93.2,
+   "p50": 93.918,
+   "p95": 94.465,
+   "p99": 94.465,
+   "max": 94.465,
+   "skew": -0.09,
+   "n_unique": 6
+  },
+  "cons.conf.idx": {
+   "min": -42.7,
+   "p50": -36.4,
+   "p95": -36.1,
+   "p99": -36.1,
+   "max": -36.1,
+   "skew": -0.12,
+   "n_unique": 6
+  },
+  "euribor3m": {
+   "min": 4.191,
+   "p50": 4.96,
+   "p95": 4.967,
+   "p99": 4.968,
+   "max": 5.045,
+   "skew": -4.6,
+   "n_unique": 45
+  },
+  "nr.employed": {
+   "min": 5191.0,
+   "p50": 5228.1,
+   "p95": 5228.1,
+   "p99": 5228.1,
+   "max": 5228.1,
+   "skew": -0.67,
+   "n_unique": 3
+  }
+ },
+ "age_range_by_block": {
+  "train": {
+   "min": 18,
+   "p99": 59.0,
+   "max": 61
+  },
+  "calibration": {
+   "min": 18,
+   "p99": 68.0,
+   "max": 95
+  },
+  "policy_validation": {
+   "min": 18,
+   "p99": 66.0,
+   "max": 88
+  }
+ },
+ "history_by_block": {
+  "train": {
+   "pct_previous_gt0": 0.0053,
+   "previous_gt0_rows": 130,
+   "previous_gt0_and_pdays_999": 124,
+   "pdays_not_999_rows": 6,
+   "poutcome_counts": {
+    "nonexistent": 24582,
+    "failure": 124,
+    "success": 6
+   },
+   "prevalence_by_poutcome": {
+    "failure": {
+     "count": 124,
+     "mean": 0.04
+    },
+    "nonexistent": {
+     "count": 24582,
+     "mean": 0.048
+    },
+    "success": {
+     "count": 6,
+     "mean": 0.167
+    }
+   },
+   "pct_cellular": 0.4554
+  },
+  "calibration": {
+   "pct_previous_gt0": 0.2117,
+   "previous_gt0_rows": 872,
+   "previous_gt0_and_pdays_999": 825,
+   "pdays_not_999_rows": 47,
+   "poutcome_counts": {
+    "nonexistent": 3247,
+    "failure": 828,
+    "success": 44
+   },
+   "prevalence_by_poutcome": {
+    "failure": {
+     "count": 828,
+     "mean": 0.062
+    },
+    "nonexistent": {
+     "count": 3247,
+     "mean": 0.111
+    },
+    "success": {
+     "count": 44,
+     "mean": 0.136
+    }
+   },
+   "pct_cellular": 0.9187
+  },
+  "policy_validation": {
+   "pct_previous_gt0": 0.3091,
+   "previous_gt0_rows": 1273,
+   "previous_gt0_and_pdays_999": 1152,
+   "pdays_not_999_rows": 121,
+   "poutcome_counts": {
+    "nonexistent": 2846,
+    "failure": 1155,
+    "success": 118
+   },
+   "prevalence_by_poutcome": {
+    "failure": {
+     "count": 1155,
+     "mean": 0.06
+    },
+    "nonexistent": {
+     "count": 2846,
+     "mean": 0.13
+    },
+    "success": {
+     "count": 118,
+     "mean": 0.475
+    }
+   },
+   "pct_cellular": 0.9374
+  }
+ },
+ "train_cross_field_checks": {
+  "previous0_but_poutcome_not_nonexistent": 0,
+  "previous_gt0_but_poutcome_nonexistent": 0,
+  "previous0_but_pdays_not_999": 0
+ },
+ "train_exact_duplicate_rows": 7,
+ "macro_ranges_by_block": {
+  "train": {
+   "emp.var.rate": [
+    -0.1,
+    1.4
+   ],
+   "euribor3m": [
+    4.191,
+    5.045
+   ],
+   "nr.employed": [
+    5191.0,
+    5228.1
+   ]
+  },
+  "calibration": {
+   "emp.var.rate": [
+    -1.8,
+    -0.1
+   ],
+   "euribor3m": [
+    1.41,
+    4.191
+   ],
+   "nr.employed": [
+    5099.1,
+    5195.8
+   ]
+  },
+  "policy_validation": {
+   "emp.var.rate": [
+    -1.8,
+    -1.8
+   ],
+   "euribor3m": [
+    1.299,
+    1.41
+   ],
+   "nr.employed": [
+    5099.1,
+    5099.1
+   ]
+  }
+ },
+ "train_duration": {
+  "zero_sec_calls": 2,
+  "mean": 253.4,
+  "median": 172.0,
+  "p90": 543.0,
+  "max": 4918.0
+ },
+ "train_campaign": {
+  "max": 56,
+  "pct_gt10": 0.033
+ },
+ "train_majority_accuracy": 0.9519,
+ "train_category_rates": {
+  "job": {
+   "admin.": {
+    "count": 6072,
+    "pos": 297,
+    "rate": 0.049
+   },
+   "blue-collar": {
+    "count": 6006,
+    "pos": 284,
+    "rate": 0.047
+   },
+   "entrepreneur": {
+    "count": 866,
+    "pos": 47,
+    "rate": 0.054
+   },
+   "housemaid": {
+    "count": 764,
+    "pos": 22,
+    "rate": 0.029
+   },
+   "management": {
+    "count": 1594,
+    "pos": 80,
+    "rate": 0.05
+   },
+   "retired": {
+    "count": 742,
+    "pos": 44,
+    "rate": 0.059
+   },
+   "self-employed": {
+    "count": 843,
+    "pos": 41,
+    "rate": 0.049
+   },
+   "services": {
+    "count": 2464,
+    "pos": 123,
+    "rate": 0.05
+   },
+   "student": {
+    "count": 178,
+    "pos": 13,
+    "rate": 0.073
+   },
+   "technician": {
+    "count": 4392,
+    "pos": 204,
+    "rate": 0.046
+   },
+   "unemployed": {
+    "count": 544,
+    "pos": 20,
+    "rate": 0.037
+   },
+   "unknown": {
+    "count": 247,
+    "pos": 13,
+    "rate": 0.053
+   }
+  },
+  "contact": {
+   "cellular": {
+    "count": 11254,
+    "pos": 656,
+    "rate": 0.058
+   },
+   "telephone": {
+    "count": 13458,
+    "pos": 532,
+    "rate": 0.04
+   }
+  },
+  "month": {
+   "aug": {
+    "count": 5175,
+    "pos": 271,
+    "rate": 0.052
+   },
+   "jul": {
+    "count": 6685,
+    "pos": 407,
+    "rate": 0.061
+   },
+   "jun": {
+    "count": 4374,
+    "pos": 188,
+    "rate": 0.043
+   },
+   "may": {
+    "count": 7763,
+    "pos": 240,
+    "rate": 0.031
+   },
+   "nov": {
+    "count": 648,
+    "pos": 40,
+    "rate": 0.062
+   },
+   "oct": {
+    "count": 67,
+    "pos": 42,
+    "rate": 0.627
+   }
+  },
+  "poutcome": {
+   "failure": {
+    "count": 124,
+    "pos": 5,
+    "rate": 0.04
+   },
+   "nonexistent": {
+    "count": 24582,
+    "pos": 1182,
+    "rate": 0.048
+   },
+   "success": {
+    "count": 6,
+    "pos": 1,
+    "rate": 0.167
+   }
+  },
+  "default": {
+   "no": {
+    "count": 17865,
+    "pos": 894,
+    "rate": 0.05
+   },
+   "unknown": {
+    "count": 6845,
+    "pos": 294,
+    "rate": 0.043
+   },
+   "yes": {
+    "count": 2,
+    "pos": 0,
+    "rate": 0.0
+   }
+  }
+ }
+}

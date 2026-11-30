@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Local telemetry & checkpoints
+.rankguard/
+*.db
+*.sqlite
+*.sqlite3
+
+# Third-party data: never commit raw CSVs or derived dev/sealed frames — commit manifests instead
+data/raw/*.csv
+data/raw/*.zip
+data/processed/
+data/interim/
+data/sealed/
+
+# Model binaries: manifests + checksums are committed; binaries ship in the handover ZIP / a GitHub Release.
+# (The InvoZone handover REQUIRES artifacts/ — build it with `make handover`, which bundles the binaries.)
+artifacts/**/*.joblib
+artifacts/**/*.pkl
+handover/
+*.handover.zip
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Phase 8 Next.js UI
+web/node_modules/
+web/.next/
+web/out/
+*.tsbuildinfo
+
+# OS / IDE  (NOTE: .agents/ is committed on purpose — it holds the Antigravity rules)
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

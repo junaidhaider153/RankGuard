@@ -1,0 +1,26 @@
+{
+  "model_version": "v1.0.0",
+  "schema_version": "schema_v1.0.0",
+  "policy_version": "policy_v1.0.0",
+  "created_utc": "2026-11-30T20:39:44.969906+00:00",
+  "runtime_versions": {
+    "python": "3.12",
+    "python_full": "3.12.14",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "scipy": "1.18.1",
+    "joblib": "1.6.0"
+  },
+  "artifacts": {
+    "clf_pipeline.joblib": "1a8d400790c1ba6af5b763fd8b810feccebc749dfba03035e76f2e31d511c55f",
+    "calibrator.joblib": "a36ed92d3d5041bb2fbcd14a2e81830a26f793619e1f3f618b186e878e91d0eb",
+    "reg_pipeline.joblib": "9daf3ef62c291a5f2cbea10cf5c065ec5786822dfb1a460bb9912d71fc539642",
+    "reg_metadata.json": "9d2261a47541a84c2e6a8d6d96e854312a1390df5bd9285ee3d28965c0e7730e",
+    "anomaly_detector.joblib": "ff87ed1e769c59a5108c0254fdb253cbab277ed9cbd4cf13c4121098a329ee92",
+    "feature_schema.json": "2781c7a5ef7e0b759c624f7a96c794ed4f630ca4e84c743b84dd51f7270a5410",
+    "policy.json": "0d5487c55089486e911a07d0269ce7c7e55ffe9806ebc36ac53a02fcf05ed378",
+    "reference_stats.json": "68c50955224f7bbf84353c6b844107edf9c99c3826fb54a7697cb725f6456524",
+    "signal_gate_report.json": "af60125155b10309dffc73f4550de9ee39ca0cfc7ab4ed9df12e1acc7e8f3622"
+  }
+}

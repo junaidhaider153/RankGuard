@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: ".python-version"
+          cache: "pip"
+
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e .
+          pip check
+
+      - name: Repo consistency (configs vs docs, pins, notebooks)
+        run: python scripts/check_consistency.py
+
+      - name: Lint & format check (ruff)
+        run: |
+          ruff check src tests
+          ruff format --check src tests
+
+      - name: Static type check (mypy --strict)
+        run: mypy src
+
+      - name: Fast unit & integration tests (zero-secret, no final_test)
+        env:
+          STORAGE_BACKEND: local
+        run: pytest tests/unit tests/integration -m "not slow and not needs_data and not final_test"

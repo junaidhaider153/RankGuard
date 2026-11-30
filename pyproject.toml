@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rankguard"
+version = "1.0.0"
+description = "Policy-aware tabular ML engine: leakage-safe temporal splits, held-out calibration, capacity-constrained ranking, chaos drills and drift monitoring (CPU only)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+# Vercel's Python runtime supports 3.12 / 3.13 / 3.14 (not 3.11); 3.12 is what this repo was verified on.
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "numpy>=2.5,<3", "pandas>=3.0,<4", "scipy>=1.18,<2", "scikit-learn>=1.9,<1.10",
+  "joblib>=1.6", "PyYAML>=6", "pydantic>=2.14,<3",
+]
+
+[project.optional-dependencies]
+serve = ["fastapi>=0.165", "httpx>=0.28", "uvicorn>=0.54"]
+train = ["imbalanced-learn>=0.14,<0.15", "matplotlib>=3.11", "seaborn>=0.13", "pyarrow>=26", "typer>=0.29"]
+dev   = ["pytest>=9", "pytest-cov>=7", "ruff>=0.17", "mypy>=2.4", "ipykernel", "nbformat", "nbclient"]
+
+[project.scripts]
+rankguard = "rankguard.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "NPY", "PD"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["src"]
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "imblearn.*", "scipy.*", "joblib.*", "yaml.*", "pandas.*", "seaborn.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "slow: full-data training/CV tests (excluded from the default fast run)",
+  "needs_data: requires data/raw/bank-additional-full.csv (skipped when absent)",
+  "final_test: touches the sealed final-test block (must never run before freeze)",
+]

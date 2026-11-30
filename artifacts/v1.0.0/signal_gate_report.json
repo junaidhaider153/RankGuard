@@ -1,0 +1,12 @@
+{
+  "null_draws": 300,
+  "null_seed": 2026,
+  "fold_prevalences": [
+    0.054445,
+    0.060563,
+    0.059135
+  ],
+  "null_mean": 0.059657,
+  "null_sd": 0.002324,
+  "null_p95": 0.063681
+}

@@ -1,0 +1,26 @@
+{
+  "banner": "LEAKAGE DEMO - DO NOT DEPLOY",
+  "status": "LEAKAGE DEMO - DO NOT DEPLOY",
+  "warning": "LEAKAGE DEMO - DO NOT DEPLOY: includes post-call `duration`, forbidden in production.",
+  "folds": "training_forward_folds_only",
+  "clean_a_full_hgb": {
+    "fold_ap": [
+      0.050075,
+      0.060001,
+      0.04871
+    ],
+    "mean_ap": 0.052929,
+    "mean_roc_auc": 0.458207
+  },
+  "leaky_plus_duration_hgb": {
+    "banner": "LEAKAGE DEMO - DO NOT DEPLOY",
+    "fold_ap": [
+      0.521289,
+      0.47266,
+      0.479932
+    ],
+    "mean_ap": 0.491294,
+    "mean_roc_auc": 0.933857
+  },
+  "ap_inflation_ratio": 9.28
+}

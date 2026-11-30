@@ -1,0 +1,28 @@
+# RankGuard — full pinned stack (local CPU / Google Colab CPU). Verified 2026-11-20.
+# Verified on Python 3.12.3 (Linux x86_64). Colab: run notebooks/00_colab_bootstrap.ipynb, then Runtime > Restart.
+# Re-pin via `pip freeze` only after the test-suite + parity checks pass in a fresh venv.
+-r requirements-serve.txt
+
+# Training / analysis
+imbalanced-learn==0.14.2
+matplotlib==3.11.2
+seaborn==0.13.2
+pyarrow==26.0.1
+typer==0.29.2
+uvicorn==0.54.0
+
+# Notebooks
+ipykernel==7.4.0
+nbformat==5.11.1
+nbclient==0.11.0
+
+# Quality gates
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
+mypy==2.4.1
+
+# Optional (not required by the rubric; install only if used)
+# pandera==0.36.0      # offline data-quality audit only — never in the serving path
+# mlflow               # optional experiment tracking; CSV/JSON log is the required record
+# shap                 # optional explanations

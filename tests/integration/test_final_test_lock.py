@@ -1,0 +1,69 @@
+"""Integration tests enforcing the sealed final-test lock before freeze sign-off."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from rankguard.config import get_repo_root, load_bank_marketing_config
+from rankguard.data import load_final_test, load_partition
+from rankguard.validation import FinalTestLockError, assert_no_final_test_rows
+
+
+def test_load_final_test_raises_before_freeze(tmp_path: Path) -> None:
+    cfg = load_bank_marketing_config()
+    missing_freeze = tmp_path / "freeze_manifest.json"
+    sealed_dummy = tmp_path / "final_test.parquet"
+
+    with pytest.raises(FinalTestLockError):
+        load_final_test(
+            cfg,
+            freeze_manifest_path=missing_freeze,
+            sealed_path=sealed_dummy,
+            allow_final_test=False,
+        )
+
+    with pytest.raises(FinalTestLockError):
+        load_final_test(
+            cfg,
+            freeze_manifest_path=missing_freeze,
+            sealed_path=sealed_dummy,
+            allow_final_test=True,
+        )
+
+
+def test_load_final_test_rejects_incomplete_freeze_manifest(tmp_path: Path) -> None:
+    cfg = load_bank_marketing_config()
+    bad_freeze = tmp_path / "freeze_manifest.json"
+    bad_freeze.write_text(json.dumps({"data_sha256": "abc"}), encoding="utf-8")
+
+    with pytest.raises(FinalTestLockError, match="incomplete"):
+        load_final_test(
+            cfg,
+            freeze_manifest_path=bad_freeze,
+            sealed_path=tmp_path / "final_test.parquet",
+            allow_final_test=True,
+        )
+
+
+def test_load_partition_refuses_final_test() -> None:
+    cfg = load_bank_marketing_config()
+    with pytest.raises(FinalTestLockError):
+        load_partition("final_test", cfg)  # type: ignore[arg-type]
+
+
+def test_assert_no_final_test_rows_rejects_boundary_id() -> None:
+    cfg = load_bank_marketing_config()
+    leaky_df = pd.DataFrame({"record_id": [32949, 32950]})
+    with pytest.raises(FinalTestLockError):
+        assert_no_final_test_rows(leaky_df, cfg)
+
+
+def test_repo_default_final_test_is_locked() -> None:
+    root = get_repo_root()
+    cfg = load_bank_marketing_config()
+    with pytest.raises(FinalTestLockError):
+        load_final_test(cfg, freeze_manifest_path=root / "artifacts/v1.0.0/freeze_manifest.json")

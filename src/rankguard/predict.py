@@ -1,0 +1,775 @@
+"""Atomic versioned bundle builder/loader, SHA-256 & runtime verification, and unified scorer."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.metadata
+import json
+import sys
+import time
+import uuid
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import joblib
+import numpy as np
+import pandas as pd
+
+from rankguard.config import (
+    BankMarketingConfig,
+    PolicyConfig,
+    get_repo_root,
+    load_configs,
+)
+from rankguard.features import (
+    extract_categorical_vocab,
+    inspect_cross_field_warnings,
+    inspect_unseen_categories,
+    resolve_feature_columns,
+)
+from rankguard.policy import PolicyRule, select_batch
+from rankguard.regression import apply_bias_handling, compute_handling_minutes
+from rankguard.storage.base import TelemetryStore
+from rankguard.unsupervised import score_anomalies
+from rankguard.validation import validate_inference_records
+
+DEFAULT_BUNDLES_ROOT = Path("artifacts")
+
+REQUIRED_BUNDLE_FILES: tuple[str, ...] = (
+    "clf_pipeline.joblib",
+    "calibrator.joblib",
+    "reg_pipeline.joblib",
+    "reg_metadata.json",
+    "anomaly_detector.joblib",
+    "feature_schema.json",
+    "policy.json",
+    "reference_stats.json",
+    "signal_gate_report.json",
+)
+
+
+def sha256_file(path: Path) -> str:
+    """Compute SHA-256 hex digest of a file."""
+    hasher = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def collect_runtime_versions(packages: Sequence[str]) -> dict[str, str]:
+    """Collect Python major.minor, full Python version, and runtime package versions."""
+    v = sys.version_info
+    versions: dict[str, str] = {
+        "python": f"{v.major}.{v.minor}",
+        "python_full": f"{v.major}.{v.minor}.{v.micro}",
+    }
+    for pkg in packages:
+        try:
+            versions[pkg] = importlib.metadata.version(pkg)
+        except importlib.metadata.PackageNotFoundError:
+            versions[pkg] = "not-installed"
+    return versions
+
+
+def build_feature_schema(
+    train_df: pd.DataFrame,
+    cfg: BankMarketingConfig,
+    *,
+    variant: str = "A_no_regime",
+    schema_version: str = "schema_v1.0.0",
+) -> dict[str, Any]:
+    """Build `feature_schema.json` from config and training `[0, 24712)` vocabularies."""
+    resolved = resolve_feature_columns(cfg, feature_set="set_a", variant=variant)
+    train_vocab = extract_categorical_vocab(train_df, resolved.categorical_columns)
+    optional_regime = [c for c in cfg.features.regime_features if c not in resolved.input_columns]
+    return {
+        "schema_version": schema_version,
+        "feature_set": cfg.features.default_served_set,
+        "variant": variant,
+        "required_columns": list(resolved.input_columns),
+        "numeric_columns": [c for c in cfg.features.set_a.numeric if c in resolved.input_columns],
+        "categorical_columns": list(resolved.categorical_columns),
+        "optional_regime_columns": optional_regime,
+        "forbidden_columns": sorted(set(cfg.features.forbidden_columns) | {"campaign"}),
+        "strict_extra_fields": cfg.features.strict_extra_fields,
+        "numeric_bounds": {k: list(v) for k, v in cfg.features.numeric_bounds.items()},
+        "categorical_vocabularies": {col: sorted(levels) for col, levels in train_vocab.items()},
+    }
+
+
+def build_reference_stats(
+    train_df: pd.DataFrame,
+    cfg: BankMarketingConfig,
+    *,
+    variant: str = "A_no_regime",
+    baseline_metrics: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build `reference_stats.json` strictly from training `[0, 24712)` data + dev baselines."""
+    resolved = resolve_feature_columns(cfg, feature_set="set_a", variant=variant)
+    n_bins = cfg.monitoring.psi_num_bins
+    quantile_probs = np.linspace(0.0, 1.0, n_bins + 1)
+
+    numeric_refs: dict[str, Any] = {}
+    for col in ("age", "previous", "pdays"):
+        vals = pd.to_numeric(train_df[col], errors="coerce").dropna().to_numpy(dtype=float)
+        edges = np.quantile(vals, quantile_probs).tolist()
+        numeric_refs[col] = {
+            "bin_edges": [float(x) for x in edges],
+            "min": float(np.min(vals)),
+            "median": float(np.median(vals)),
+            "p95": float(np.quantile(vals, 0.95)),
+            "max": float(np.max(vals)),
+        }
+
+    categorical_refs: dict[str, Any] = {}
+    for col in resolved.categorical_columns:
+        vc = train_df[col].astype(str).value_counts(normalize=True)
+        categorical_refs[col] = {
+            "distribution": {str(k): round(float(v), 6) for k, v in vc.items()},
+            "unknown_rate": round(float(vc.get("unknown", 0.0)), 6),
+            "null_rate": round(float(train_df[col].isna().mean()), 6),
+        }
+
+    y_bin = (train_df[cfg.dataset.target_column].astype(str) == cfg.dataset.positive_label).astype(
+        int
+    )
+    return {
+        "reference_partition": "train_[0,24712)",
+        "rows": int(len(train_df)),
+        "prevalence": round(float(y_bin.mean()), 6),
+        "psi_num_bins": n_bins,
+        "smoothing_epsilon": cfg.monitoring.smoothing_epsilon,
+        "numeric_quantiles": numeric_refs,
+        "categorical_distributions": categorical_refs,
+        "baseline_performance": baseline_metrics or {},
+    }
+
+
+def finalize_bundle_directory(
+    bundle_dir: Path,
+    *,
+    model_version: str,
+    cfg: BankMarketingConfig,
+    train_df: pd.DataFrame,
+    policy_cfg: PolicyConfig,
+    signal_report: dict[str, Any] | None = None,
+    baseline_metrics: dict[str, Any] | None = None,
+    variant: str = "A_no_regime",
+) -> Path:
+    """Write schema, reference stats, signal gate report, manifest, and SHA-256 checksums."""
+    bundle_dir.mkdir(parents=True, exist_ok=True)
+
+    schema = build_feature_schema(train_df, cfg, variant=variant)
+    (bundle_dir / "feature_schema.json").write_text(
+        json.dumps(schema, indent=2) + "\n", encoding="utf-8"
+    )
+
+    ref_stats = build_reference_stats(
+        train_df, cfg, variant=variant, baseline_metrics=baseline_metrics
+    )
+    (bundle_dir / "reference_stats.json").write_text(
+        json.dumps(ref_stats, indent=2) + "\n", encoding="utf-8"
+    )
+
+    if signal_report is None:
+        p3_path = get_repo_root() / "reports" / "phase3_baseline_report.json"
+        if p3_path.is_file():
+            p3 = json.loads(p3_path.read_text(encoding="utf-8"))
+            signal_report = {
+                "signal_gate_g0": p3["signal_gate_g0"],
+                "shortlist_decision": p3["shortlist_decision"],
+                "served_variant": p3["served_variant"],
+            }
+        else:
+            signal_report = {"status": "not_run"}
+    (bundle_dir / "signal_gate_report.json").write_text(
+        json.dumps(signal_report, indent=2) + "\n", encoding="utf-8"
+    )
+
+    artifact_hashes: dict[str, str] = {}
+    checksum_lines: list[str] = []
+    for fname in REQUIRED_BUNDLE_FILES:
+        fpath = bundle_dir / fname
+        if not fpath.is_file():
+            raise FileNotFoundError(f"Cannot finalize bundle: missing {fpath}.")
+        digest = sha256_file(fpath)
+        artifact_hashes[fname] = digest
+        checksum_lines.append(f"{digest}  {fname}")
+
+    manifest = {
+        "model_version": model_version,
+        "schema_version": schema["schema_version"],
+        "policy_version": policy_cfg.policy.version,
+        "created_utc": datetime.now(UTC).isoformat(),
+        "runtime_versions": collect_runtime_versions(cfg.bundle.runtime_packages),
+        "artifacts": artifact_hashes,
+    }
+    manifest_path = bundle_dir / "bundle_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    checksum_lines.append(f"{sha256_file(manifest_path)}  bundle_manifest.json")
+    (bundle_dir / "checksums.sha256").write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
+    return bundle_dir
+
+
+class BundleManager:
+    """Hash-verified, runtime-checked artifact loader and unified inference engine."""
+
+    def __init__(
+        self,
+        *,
+        bundles_root: Path | None = None,
+        store: TelemetryStore | None = None,
+        bank_cfg: BankMarketingConfig | None = None,
+        policy_cfg: PolicyConfig | None = None,
+    ) -> None:
+        b_def, p_def = load_configs()
+        self.bank_cfg = bank_cfg or b_def
+        self.policy_cfg = policy_cfg or p_def
+        self.bundles_root = bundles_root or (get_repo_root() / DEFAULT_BUNDLES_ROOT)
+        self.store = store
+
+        self.ready: bool = False
+        self.status_reason: str = "not_loaded"
+        self.active_version: str = "unknown"
+        self.bundle_sha256_verified: bool = False
+        self.runtime_verified: bool = False
+
+        self.manifest: dict[str, Any] = {}
+        self.clf_pipeline: Any = None
+        self.calibrator: Any = None
+        self.reg_pipeline: Any = None
+        self.reg_metadata: dict[str, Any] = {}
+        self.anomaly_detector: dict[str, Any] = {}
+        self.feature_schema: dict[str, Any] = {}
+        self.policy_spec: dict[str, Any] = {}
+        self.reference_stats: dict[str, Any] = {}
+        self._vocab_sets: dict[str, set[str]] = {}
+
+    def _fail(self, reason: str) -> bool:
+        self.ready = False
+        self.bundle_sha256_verified = False
+        self.status_reason = reason
+        return False
+
+    def load(self, version: str | None = None, *, bundle_dir: Path | None = None) -> bool:
+        """Load and verify SHA-256 checksums, runtime versions, and joblib artifacts."""
+        chosen_version = version or (
+            self.store.get_active_bundle_version()
+            if self.store is not None
+            else f"v{self.bank_cfg.project.version}"
+        )
+        target_dir = bundle_dir or (self.bundles_root / chosen_version)
+        self.active_version = chosen_version
+
+        freeze_path = target_dir / "freeze_manifest.json"
+        bundle_manifest_path = target_dir / "bundle_manifest.json"
+        manifest_path = freeze_path if freeze_path.is_file() else bundle_manifest_path
+
+        if not manifest_path.is_file():
+            return self._fail(f"missing_manifest: {manifest_path} not found")
+
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            return self._fail(f"corrupt_manifest: {exc}")
+
+        artifacts = manifest.get("artifacts", {})
+        if not isinstance(artifacts, dict) or not artifacts:
+            return self._fail("corrupt_manifest: missing 'artifacts' SHA-256 map")
+
+        for fname in REQUIRED_BUNDLE_FILES:
+            if fname not in artifacts:
+                return self._fail(f"missing_artifact_hash: '{fname}' absent from manifest")
+
+        for fname, expected_sha in artifacts.items():
+            fpath = target_dir / fname
+            if not fpath.is_file():
+                return self._fail(f"missing_artifact: {fpath} not found")
+            actual_sha = sha256_file(fpath)
+            if actual_sha != expected_sha:
+                return self._fail(
+                    f"checksum_mismatch: {fname} expected {expected_sha[:12]} got {actual_sha[:12]}"
+                )
+
+        self.bundle_sha256_verified = True
+
+        # SVC-011: Verify Python minor & core ML package versions match manifest
+        if self.bank_cfg.bundle.verify_runtime_versions:
+            recorded: dict[str, Any] = dict(
+                manifest.get("runtime_versions") or manifest.get("library_versions", {})
+            )
+            if freeze_path.is_file() and bundle_manifest_path.is_file():
+                try:
+                    bm_data = json.loads(bundle_manifest_path.read_text(encoding="utf-8"))
+                    bm_versions = bm_data.get("runtime_versions") or bm_data.get(
+                        "library_versions", {}
+                    )
+                    if isinstance(bm_versions, dict):
+                        recorded = {**recorded, **bm_versions}
+                except Exception as exc:
+                    return self._fail(f"corrupt_manifest: {exc}")
+            installed = collect_runtime_versions(self.bank_cfg.bundle.runtime_packages)
+            critical_keys = ("python", "scikit-learn", "numpy", "pandas", "scipy", "joblib")
+            mismatches = [
+                f"{k} (bundle={recorded.get(k)}, runtime={installed.get(k)})"
+                for k in critical_keys
+                if k in recorded and recorded.get(k) != installed.get(k)
+            ]
+            if mismatches:
+                self.runtime_verified = False
+                return self._fail(f"runtime_version_mismatch: {', '.join(mismatches)}")
+            self.runtime_verified = True
+        else:
+            self.runtime_verified = True
+
+        try:
+            self.feature_schema = json.loads(
+                (target_dir / "feature_schema.json").read_text(encoding="utf-8")
+            )
+            self.policy_spec = json.loads((target_dir / "policy.json").read_text(encoding="utf-8"))
+            self.reg_metadata = json.loads(
+                (target_dir / "reg_metadata.json").read_text(encoding="utf-8")
+            )
+            self.reference_stats = json.loads(
+                (target_dir / "reference_stats.json").read_text(encoding="utf-8")
+            )
+            self.clf_pipeline = joblib.load(target_dir / "clf_pipeline.joblib")
+            self.calibrator = joblib.load(target_dir / "calibrator.joblib")
+            self.reg_pipeline = joblib.load(target_dir / "reg_pipeline.joblib")
+            self.anomaly_detector = joblib.load(target_dir / "anomaly_detector.joblib")
+        except Exception as exc:
+            return self._fail(f"corrupt_artifact: failed loading bundle files ({exc})")
+
+        self.manifest = manifest
+        self._vocab_sets = {
+            col: set(levels)
+            for col, levels in self.feature_schema.get("categorical_vocabularies", {}).items()
+        }
+        self.ready = True
+        self.status_reason = "ready"
+        return True
+
+    def rollback(self, target_version: str, reason: str) -> bool:
+        """Verify target bundle integrity first, then switch active version pointer."""
+        candidate = BundleManager(
+            bundles_root=self.bundles_root,
+            store=None,
+            bank_cfg=self.bank_cfg,
+            policy_cfg=self.policy_cfg,
+        )
+        if not candidate.load(version=target_version):
+            raise RuntimeError(
+                f"Rollback aborted: bundle '{target_version}' failed verification "
+                f"({candidate.status_reason})."
+            )
+        if self.store is not None:
+            self.store.set_active_bundle_version(
+                target_version,
+                reason,
+                sha256_manifest=sha256_file(
+                    self.bundles_root / target_version / "bundle_manifest.json"
+                ),
+            )
+        return self.load(version=target_version)
+
+    def health_payload(self) -> dict[str, Any]:
+        """Return `/health` status payload."""
+        if not self.ready:
+            return {
+                "status": "not_ready",
+                "reason": self.status_reason,
+                "model_version": self.active_version,
+                "bundle_sha256_verified": self.bundle_sha256_verified,
+                "runtime_verified": self.runtime_verified,
+            }
+        return {
+            "status": "ready",
+            "model_version": str(self.manifest.get("model_version", self.active_version)),
+            "schema_version": str(self.feature_schema.get("schema_version", "unknown")),
+            "policy_version": str(self.policy_spec.get("policy_version", "unknown")),
+            "storage_backend": "local" if self.store is not None else "none",
+            "bundle_sha256_verified": self.bundle_sha256_verified,
+            "runtime_verified": self.runtime_verified,
+        }
+
+    def _score_valid_dataframe(self, valid_df: pd.DataFrame) -> dict[str, Any]:
+        """Score an already-validated, schema-aligned DataFrame."""
+        req_cols: list[str] = list(self.feature_schema["required_columns"])
+        X = valid_df[req_cols].copy()
+
+        probs = np.asarray(self.calibrator.predict_proba(X)[:, 1], dtype=float)
+        raw_dur = np.asarray(self.reg_pipeline.predict(X), dtype=float)
+        adj_dur = apply_bias_handling(
+            raw_dur,
+            method=self.reg_metadata.get("chosen_bias_handling", "none"),
+            scale_factor=float(self.reg_metadata.get("scale_factor_fit_on_train_residuals", 1.0)),
+            duan_smear_factor=float(self.reg_metadata.get("duan_smear_factor_fit_on_train", 1.0)),
+        )
+
+        unseen_row_warns, unseen_summary = inspect_unseen_categories(X, self._vocab_sets)
+        cf_summary = inspect_cross_field_warnings(X)
+        anom_res = score_anomalies(X, self.anomaly_detector)
+
+        return {
+            "probabilities": probs,
+            "durations_seconds": adj_dur,
+            "unseen_row_warnings": unseen_row_warns,
+            "unseen_summary": unseen_summary,
+            "cross_field_row_warnings": cf_summary["row_warnings"],
+            "anomaly_flags": anom_res["anomaly_flags"],
+            "anomaly_scores": anom_res["anomaly_scores"],
+        }
+
+    def score_single(self, record: Mapping[str, Any]) -> dict[str, Any]:
+        """Validate and score a single contact (no `selected` capacity flag)."""
+        if not self.ready:
+            raise RuntimeError(f"BundleManager is not ready: {self.status_reason}")
+
+        valid_df, _, valid_ids, errors = validate_inference_records(
+            [record],
+            self.feature_schema,
+            strict_extra_fields=bool(self.feature_schema.get("strict_extra_fields", True)),
+        )
+        if errors or len(valid_df) != 1:
+            raise ValueError("; ".join(f"{e.field}: {e.message} ({e.code})" for e in errors))
+
+        scored = self._score_valid_dataframe(valid_df)
+        prob = float(scored["probabilities"][0])
+        dur = float(scored["durations_seconds"][0])
+        threshold = float(self.policy_spec.get("decision_threshold", 0.50))
+        anom_flag = bool(scored["anomaly_flags"][0])
+        warnings: list[str] = [
+            *scored["unseen_row_warnings"][0],
+            *scored["cross_field_row_warnings"][0],
+        ]
+        if anom_flag:
+            warnings.append("anomaly_flag")
+
+        pred_id = str(uuid.uuid4())
+        model_ver = str(self.manifest.get("model_version", self.active_version))
+        pol_ver = str(self.policy_spec.get("policy_version", "policy_v1.0.0"))
+        schema_ver = str(self.feature_schema.get("schema_version", "schema_v1.0.0"))
+
+        if self.store is not None:
+            self.store.log_predictions(
+                f"single_{pred_id[:8]}",
+                [
+                    {
+                        "prediction_id": pred_id,
+                        "record_id": valid_ids[0],
+                        "model_version": model_ver,
+                        "policy_version": pol_ver,
+                        "probability": prob,
+                        "threshold_positive": prob >= threshold,
+                        "selected": False,
+                        "predicted_duration_sec": dur,
+                        "anomaly_warning": anom_flag,
+                    }
+                ],
+            )
+
+        return {
+            "record_id": valid_ids[0],
+            "prediction_id": pred_id,
+            "subscription_probability": round(prob, 8),
+            "threshold_positive": bool(prob >= threshold),
+            "predicted_duration_seconds": round(dur, 4),
+            "anomaly_warning": anom_flag,
+            "warnings": warnings,
+            "model_version": model_ver,
+            "schema_version": schema_ver,
+            "policy_version": pol_ver,
+        }
+
+    def score_batch(
+        self,
+        records: Sequence[Mapping[str, Any]] | pd.DataFrame,
+        *,
+        capacity_override: float | None = None,
+        log_telemetry: bool = True,
+        batch_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Validate rows independently, score valid rows, and apply policy over valid rows only."""
+        if not self.ready:
+            raise RuntimeError(f"BundleManager is not ready: {self.status_reason}")
+
+        n_total = len(records)
+        cap_frac = (
+            float(capacity_override)
+            if capacity_override is not None
+            else float(self.policy_spec.get("capacity_fraction", 0.20))
+        )
+        model_ver = str(self.manifest.get("model_version", self.active_version))
+        pol_ver = str(self.policy_spec.get("policy_version", "policy_v1.0.0"))
+        bid = batch_id or f"batch_{uuid.uuid4().hex[:12]}"
+
+        valid_df, valid_row_indices, valid_ids, errors = validate_inference_records(
+            records,
+            self.feature_schema,
+            strict_extra_fields=bool(self.feature_schema.get("strict_extra_fields", True)),
+        )
+        err_dicts = [e.model_dump() for e in errors]
+
+        if len(valid_df) == 0:
+            return {
+                "batch_id": bid,
+                "total_rows": n_total,
+                "valid_count": 0,
+                "rejected_count": n_total,
+                "capacity_limit": 0,
+                "selected_count": 0,
+                "estimated_handling_minutes": 0.0,
+                "policy_version": pol_ver,
+                "model_version": model_ver,
+                "warnings": [],
+                "results": [],
+                "errors": err_dicts,
+            }
+
+        scored = self._score_valid_dataframe(valid_df)
+        probs = scored["probabilities"]
+        durs = scored["durations_seconds"]
+        rule: PolicyRule = self.policy_spec.get("default_rule", "expected_value_capped")
+        threshold = float(self.policy_spec.get("decision_threshold", 0.50))
+        pos_val = float(self.policy_spec.get("positive_value", 100.0))
+        call_cost = float(self.policy_spec.get("call_cost", 5.0))
+        handling_sec = float(self.policy_spec.get("handling_time_seconds", 30.0))
+
+        sel = select_batch(
+            valid_ids,
+            probs,
+            rule=rule,
+            capacity_fraction=cap_frac,
+            fixed_threshold=threshold,
+            value_per_positive=pos_val,
+            cost_per_selected_call=call_cost,
+            policy_version=pol_ver,
+            predicted_durations=durs,
+        )
+
+        # Map ranked queue decisions back onto original valid row order
+        queue_map: dict[int, tuple[int, bool]] = {
+            int(rid): (int(rk), bool(is_sel))
+            for rid, rk, is_sel in zip(
+                sel.queue["record_id"],
+                sel.queue["rank"],
+                sel.queue["selected"],
+                strict=True,
+            )
+        }
+
+        results: list[dict[str, Any]] = []
+        telemetry_rows: list[dict[str, Any]] = []
+        selected_durations: list[float] = []
+
+        for i in range(len(valid_df)):
+            rid = valid_ids[i]
+            rk, is_sel = queue_map[rid]
+            prob = float(probs[i])
+            dur = float(durs[i])
+            anom_flag = bool(scored["anomaly_flags"][i])
+            row_warns: list[str] = [
+                *scored["unseen_row_warnings"][i],
+                *scored["cross_field_row_warnings"][i],
+            ]
+            if anom_flag:
+                row_warns.append("anomaly_flag")
+            row_warns.extend(sel.warnings)
+
+            pred_id = str(uuid.uuid4())
+            if is_sel:
+                selected_durations.append(dur)
+
+            results.append(
+                {
+                    "row_index": valid_row_indices[i],
+                    "record_id": rid,
+                    "prediction_id": pred_id,
+                    "subscription_probability": round(prob, 8),
+                    "threshold_positive": bool(prob >= threshold),
+                    "rank": rk,
+                    "selected": is_sel,
+                    "predicted_duration_seconds": round(dur, 4),
+                    "anomaly_warning": anom_flag,
+                    "warnings": row_warns,
+                }
+            )
+            telemetry_rows.append(
+                {
+                    "prediction_id": pred_id,
+                    "record_id": rid,
+                    "model_version": model_ver,
+                    "policy_version": pol_ver,
+                    "probability": prob,
+                    "threshold_positive": prob >= threshold,
+                    "selected": is_sel,
+                    "predicted_duration_sec": dur,
+                    "anomaly_warning": anom_flag,
+                }
+            )
+
+        est_minutes = (
+            round(
+                compute_handling_minutes(selected_durations, fixed_handling_seconds=handling_sec), 4
+            )
+            if selected_durations
+            else 0.0
+        )
+
+        if log_telemetry and self.store is not None:
+            self.store.log_predictions(bid, telemetry_rows)
+
+        return {
+            "batch_id": bid,
+            "total_rows": n_total,
+            "valid_count": len(valid_df),
+            "rejected_count": n_total - len(valid_df),
+            "capacity_limit": sel.capacity_limit,
+            "selected_count": sel.selected_count,
+            "estimated_handling_minutes": est_minutes,
+            "policy_version": pol_ver,
+            "model_version": model_ver,
+            "warnings": list(sel.warnings),
+            "results": results,
+            "errors": err_dicts,
+        }
+
+
+class MockBundle(BundleManager):
+    """Deterministic lightweight in-memory BundleManager for fast unit/smoke tests."""
+
+    def __init__(self, *, version: str = "v1.0.0-mock") -> None:
+        super().__init__(bundles_root=Path("."))
+        self.active_version = version
+        self.ready = True
+        self.status_reason = "ready"
+        self.bundle_sha256_verified = True
+        self.runtime_verified = True
+        self.manifest = {"model_version": version}
+        self.feature_schema = {
+            "schema_version": "schema_v1.0.0",
+            "required_columns": list(
+                resolve_feature_columns(self.bank_cfg, variant="A_no_regime").input_columns
+            ),
+            "numeric_columns": list(self.bank_cfg.features.set_a.numeric),
+            "categorical_columns": [
+                c
+                for c in self.bank_cfg.features.set_a.categorical
+                if c not in self.bank_cfg.features.regime_features
+            ],
+            "optional_regime_columns": list(self.bank_cfg.features.regime_features),
+            "forbidden_columns": sorted(
+                set(self.bank_cfg.features.forbidden_columns) | {"campaign"}
+            ),
+            "strict_extra_fields": True,
+            "numeric_bounds": {
+                k: list(v) for k, v in self.bank_cfg.features.numeric_bounds.items()
+            },
+            "categorical_vocabularies": {},
+        }
+        self.policy_spec = {
+            "policy_version": self.policy_cfg.policy.version,
+            "default_rule": self.policy_cfg.policy.default_rule,
+            "capacity_fraction": self.policy_cfg.policy.capacity_fraction,
+            "positive_value": self.policy_cfg.policy.unit_economics.value_per_positive,
+            "call_cost": self.policy_cfg.policy.unit_economics.cost_per_selected_call,
+            "decision_threshold": self.policy_cfg.policy.fixed_threshold_baseline,
+            "handling_time_seconds": self.policy_cfg.policy.workload.fixed_handling_seconds,
+        }
+
+    def load(self, version: str | None = None, *, bundle_dir: Path | None = None) -> bool:
+        return self.ready
+
+    def _score_valid_dataframe(self, valid_df: pd.DataFrame) -> dict[str, Any]:
+        n = len(valid_df)
+        ages = pd.to_numeric(valid_df["age"], errors="coerce").to_numpy(dtype=float)
+        probs = np.clip(0.05 + (ages - 18.0) / 150.0, 0.01, 0.99)
+        durs = np.full(n, 180.0, dtype=float)
+        return {
+            "probabilities": probs,
+            "durations_seconds": durs,
+            "unseen_row_warnings": [[] for _ in range(n)],
+            "unseen_summary": {"rows_with_unseen_category": 0, "batch_unseen_rate": 0.0},
+            "cross_field_row_warnings": inspect_cross_field_warnings(valid_df)["row_warnings"],
+            "anomaly_flags": [False] * n,
+            "anomaly_scores": [0.0] * n,
+        }
+
+
+def benchmark_inference_latency(
+    manager: BundleManager,
+    dev_df: pd.DataFrame,
+    *,
+    batch_sizes: tuple[int, ...] = (1, 100, 1000),
+    n_repeats: int = 15,
+    output_path: Path | None = None,
+) -> dict[str, Any]:
+    """Measure warm-up + model-only vs end-to-end median and p95 latency (ms) by batch size."""
+    if not manager.ready:
+        raise RuntimeError(
+            f"BundleManager must be ready before benchmarking: {manager.status_reason}"
+        )
+
+    p0, _p1 = manager.bank_cfg.splits.partitions.policy_validation
+    req_cols = list(manager.feature_schema["required_columns"])
+    slice_df = dev_df.iloc[p0 : p0 + max(batch_sizes)].copy()
+    raw_records = [
+        {"record_id": int(r["record_id"]), **{c: r[c] for c in req_cols}}
+        for _, r in slice_df.iterrows()
+    ]
+    for rec in raw_records:
+        for k, v in list(rec.items()):
+            if hasattr(v, "item"):
+                rec[k] = v.item()
+
+    # Warm-up call (excluded from statistics)
+    _ = manager.score_batch(raw_records[:10], log_telemetry=False)
+
+    results: dict[str, dict[str, Any]] = {}
+    for bsz in batch_sizes:
+        batch_recs = raw_records[:bsz]
+        valid_df, _, _, errors = validate_inference_records(batch_recs, manager.feature_schema)
+        if errors:
+            raise RuntimeError(f"Unexpected validation errors during benchmark slice: {errors}")
+
+        repeats = n_repeats if bsz >= 100 else max(n_repeats, 25)
+        model_times_ms: list[float] = []
+        e2e_times_ms: list[float] = []
+        for _ in range(repeats):
+            t0 = time.perf_counter()
+            _ = manager._score_valid_dataframe(valid_df)
+            model_times_ms.append((time.perf_counter() - t0) * 1000.0)
+
+            t1 = time.perf_counter()
+            if bsz == 1:
+                _ = manager.score_single(batch_recs[0])
+            else:
+                _ = manager.score_batch(batch_recs, log_telemetry=False)
+            e2e_times_ms.append((time.perf_counter() - t1) * 1000.0)
+
+        m_arr = np.asarray(model_times_ms, dtype=float)
+        e_arr = np.asarray(e2e_times_ms, dtype=float)
+        results[str(bsz)] = {
+            "batch_size": int(bsz),
+            "repeats": int(repeats),
+            "e2e_mode": "score_single" if bsz == 1 else "score_batch",
+            "model_only_median_ms": round(float(np.median(m_arr)), 3),
+            "model_only_p95_ms": round(float(np.percentile(m_arr, 95)), 3),
+            "end_to_end_median_ms": round(float(np.median(e_arr)), 3),
+            "end_to_end_p95_ms": round(float(np.percentile(e_arr, 95)), 3),
+            "end_to_end_per_row_median_ms": round(float(np.median(e_arr) / bsz), 4),
+        }
+
+    payload: dict[str, Any] = {
+        "bundle_version": manager.active_version,
+        "warmed_up": True,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "benchmarks": results,
+    }
+    out_p = output_path or (get_repo_root() / "reports" / "latency_benchmarks.json")
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    out_p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return payload

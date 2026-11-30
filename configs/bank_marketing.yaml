@@ -1,0 +1,178 @@
+# RankGuard — Flagship Blueprint Configuration (Campaign Intelligence)   config schema v1.1
+# Do not alter canonical split indices after data/manifests/split_manifest.json is generated.
+# Items marked [PRE-REGISTERED] must be committed BEFORE the experiment they govern is run.
+
+project:
+  name: rankguard
+  blueprint: campaign_intelligence
+  version: "1.0.0"          # model/bundle version (documents are versioned separately)
+  random_seed: 42
+  python: ">=3.12,<3.14"
+
+dataset:
+  name: uci_bank_marketing_additional_full
+  source_url: "https://archive.ics.uci.edu/static/public/222/bank+marketing.zip"
+  outer_archive: "bank+marketing.zip"
+  inner_archive: "bank-additional.zip"
+  member_path: "bank-additional/bank-additional-full.csv"
+  raw_local_path: "data/raw/bank-additional-full.csv"
+  delimiter: ";"
+  expected_rows: 41188
+  expected_raw_columns: 21
+  expected_bytes: 5834924                       # verified against the official-hash file, 2026-11-20
+  expected_sha256: "74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8"
+  license: "CC BY 4.0"
+  doi: "10.24432/C5K306"
+  target_column: "y"
+  positive_label: "yes"
+  negative_label: "no"
+  regression_target_column: "duration"
+  metadata_id_column: "record_id"
+  download_timeout_seconds: 60
+  download_max_retries: 3
+  # Sealing: after verification the loader writes development rows only to data/interim/dev.parquet and the
+  # final-test rows to data/sealed/final_test.parquet. Only the whole-file provenance check ever reads both.
+  dev_frame_path: "data/interim/dev.parquet"
+  sealed_test_path: "data/sealed/final_test.parquet"
+
+splits:
+  version: "temporal_v1"
+  preserve_order: true
+  partitions:                 # half-open [start, end)
+    train: [0, 24712]
+    calibration: [24712, 28831]
+    policy_validation: [28831, 32950]
+    final_test: [32950, 41188]
+  forward_folds:
+    - {name: "fold_1", train: [0, 10000],     val: [10000, 14904]}
+    - {name: "fold_2", train: [0, 14904],     val: [14904, 19808]}
+    - {name: "fold_3", train: [0, 19808],     val: [19808, 24712]}
+
+features:
+  default_served_set: "set_a"
+  forbidden_columns: ["duration", "y", "record_id"]     # `campaign` is excluded from Set A and only enters Set B as prior_attempts
+  strict_extra_fields: true                              # unexpected payload fields are REJECTED (Drill 3)
+  sentinel_rules:
+    pdays:
+      sentinel_value: 999
+      indicator_column: "has_prior_contact"
+      clean_column: "pdays_clean"
+  numeric_imputer: {strategy: "median", keep_empty_features: true}   # REQUIRED: fold-1 pdays_clean is all-NaN; HGB crashes without it
+  numeric_bounds:
+    age: [17, 120]
+    previous: [0, 100]
+    pdays: [0, 999]
+  cross_field_warnings:                                  # WARN, never delete (assignment p.8)
+    - "previous == 0 and poutcome != 'nonexistent'"
+    - "previous > 0 and poutcome == 'nonexistent'"
+    - "previous == 0 and pdays != 999"
+    - "previous > 0 and pdays == 999"                    # measured: 124/130 train, 825/872 cal, 1152/1273 policy — expected, not an error
+  set_a:
+    numeric: ["age", "pdays", "previous"]                # pdays is decomposed into has_prior_contact + pdays_clean
+    categorical: ["job", "marital", "education", "default", "housing", "loan", "contact", "month", "day_of_week", "poutcome"]
+  set_b_additions:
+    derived_from_campaign: "prior_attempts"              # campaign - 1
+    economic_indicators: ["emp.var.rate", "cons.price.idx", "cons.conf.idx", "euribor3m", "nr.employed"]
+  # --- [PRE-REGISTERED] regime-feature policy (see ADR-009) ------------------------------------------------------
+  # month / day_of_week / contact are period-and-operations proxies: the training block spans only May-Nov of one
+  # regime, whereas later development blocks contain months never seen in training and a very different channel mix.
+  regime_features: ["month", "day_of_week", "contact"]
+  variants:
+    A_full:      {drop: []}
+    A_no_month:  {drop: ["month"]}
+    A_no_regime: {drop: ["month", "day_of_week", "contact"]}
+  served_variant_rule:
+    default: "A_no_regime"
+    keep_regime_features_only_if:
+      - "A_full mean forward-fold AP exceeds A_no_regime by more than 2 x signal_gate.null_sd"
+      - "the gain appears in at least 2 of the 3 forward folds"
+  unsupervised_clustering_exclude: ["contact", "month", "day_of_week"]
+
+compute_budget:
+  cpu_only: true
+  max_workers: 2
+  allow_nested_parallelism: false
+  target_peak_ram_gb: 8.0
+  smoke_slice_rows: 5000
+  knn_max_train_rows: 8000
+  knn_max_val_rows: 2000
+  random_forest_max_trees: 300
+  hgb_max_iter: 200
+  tuning:
+    max_shortlisted_candidates: 2
+    max_configs_per_candidate: 12
+    max_total_fits: 72
+    per_fit_timeout_seconds: 120
+    primary_metric: "average_precision"
+    stability_seeds: [42, 101, 2026]
+    search_spaces:
+      LogisticRegression:
+        C: [0.01, 0.05, 0.1, 0.5, 1.0, 5.0]
+        class_weight: [null, "balanced"]
+      DecisionTreeClassifier:
+        max_depth: [2, 3, 4, 5, 6, 8]
+        min_samples_leaf: [20, 50]
+
+# --- [PRE-REGISTERED] signal gate G0 and noise-aware selection (see ADR-010) ----------------------------------------
+signal_gate:
+  null_method: "random_scores"          # equivalent in distribution to label permutation inside each validation fold
+  null_draws: 300
+  null_seed: 2026
+  verdict_rule: "SIGNAL if candidate mean forward-fold AP > null 95th percentile, else NO_DETECTABLE_SIGNAL"
+  null_sd_preview: 0.0022               # measured in scripts/preview (random scores, 3 folds); RECOMPUTE in Phase 3
+  tie_margin_in_null_sd: 1.0            # candidates within 1 null-SD of the best are 'tied' -> prefer simpler / faster / better calibrated
+  on_no_signal: "freeze the simplest tied candidate, label ranking claims 'unsupported', continue all other deliverables"
+
+evaluation:
+  parity_tolerance: 1.0e-6
+  bootstrap: {method: "moving_block", block_length: 200, n_resamples: 200, confidence_level: 0.95}
+  slice_weak_evidence_min_rows: 100
+  slice_weak_evidence_min_positives: 20
+  adversarial_validation: {enabled: true, cv_folds: 5, blocks: ["train~calibration", "train~policy_validation", "calibration~policy_validation"]}
+
+# --- [PRE-REGISTERED] release gates, evaluated once on final_test (see docs/PRD.md section 7) --------------------------
+release_gates:
+  go:
+    - "AP block-bootstrap 95% lower bound > random-selection AP (test prevalence)"
+    - "lift@20% block-bootstrap 95% lower bound > 1.0"
+    - "offline_value@20% > 0 under the frozen policy"
+    - "relative Brier deterioration vs policy_validation <= 0.25"       # tolerances may be adjusted by the owner BEFORE freeze, never after
+    - "zero hard operational or parity failures"
+  limited_pilot:
+    - "lift@20% lower bound > 1.0 but calibration/prevalence tolerance or value gate fails"
+  no_go: "anything else"
+
+regression_lab:
+  candidates: ["dummy_median", "ridge", "hgb_squared_error", "hgb_absolute_error", "ridge_log1p", "hgb_log1p"]
+  primary_metric: "mae_seconds"
+  co_gate: "abs(total_workload_bias_pct) reported for every candidate; planning output uses the bias-handling option chosen on policy_validation"
+  bias_handling_options: ["none", "scale_factor_fit_on_train_residuals", "duan_smearing"]
+  clip_negative_to_zero: true
+
+unsupervised:
+  kmeans_k_range: [2, 3, 4, 5, 6]
+  silhouette_max_sample: 3000
+  stability_seeds: [42, 101, 2026]
+  isolation_forest: {n_estimators: 100, contamination_dev_grid: [0.01, 0.02, 0.05]}
+  note: "In the training block history features are ~constant (99.5% previous==0); segments will be driven by age/job/education/marital. Report this."
+
+monitoring:
+  replay_batch_size: 1000
+  psi_num_bins: 10
+  smoothing_epsilon: 1.0e-6
+  natural_drift_replay_blocks: ["calibration", "policy_validation"]   # development data that genuinely drifts from the training reference
+  alerts:
+    missing_unknown_delta_pp: 5.0
+    missing_unknown_consecutive_batches: 2
+    missing_unknown_min_valid_rows: 500
+    psi_threshold: 0.20
+    psi_consecutive_batches: 2
+    labeled_relative_drop_pct: 20.0
+    labeled_min_positives: 200
+
+bundle:
+  verify_runtime_versions: true       # compare installed versions with freeze_manifest.json at load (SVC-011)
+  runtime_packages: ["scikit-learn", "numpy", "pandas", "scipy", "joblib"]
+
+handover:
+  bundle_binaries_in_zip: true          # .gitignore excludes *.joblib; the submission ZIP must still contain artifacts/

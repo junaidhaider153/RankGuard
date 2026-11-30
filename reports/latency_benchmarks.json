@@ -1,0 +1,37 @@
+{
+  "bundle_version": "v1.0.0",
+  "warmed_up": true,
+  "generated_at": "2026-11-30T20:47:14.814210+00:00",
+  "benchmarks": {
+    "1": {
+      "batch_size": 1,
+      "repeats": 25,
+      "e2e_mode": "score_single",
+      "model_only_median_ms": 59.121,
+      "model_only_p95_ms": 99.047,
+      "end_to_end_median_ms": 181.611,
+      "end_to_end_p95_ms": 270.131,
+      "end_to_end_per_row_median_ms": 181.6106
+    },
+    "100": {
+      "batch_size": 100,
+      "repeats": 15,
+      "e2e_mode": "score_batch",
+      "model_only_median_ms": 59.036,
+      "model_only_p95_ms": 87.235,
+      "end_to_end_median_ms": 67.512,
+      "end_to_end_p95_ms": 81.351,
+      "end_to_end_per_row_median_ms": 0.6751
+    },
+    "1000": {
+      "batch_size": 1000,
+      "repeats": 15,
+      "e2e_mode": "score_batch",
+      "model_only_median_ms": 77.755,
+      "model_only_p95_ms": 85.45,
+      "end_to_end_median_ms": 102.886,
+      "end_to_end_p95_ms": 139.554,
+      "end_to_end_per_row_median_ms": 0.1029
+    }
+  }
+}

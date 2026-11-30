@@ -1,0 +1,511 @@
+{
+  "scope": "development_rows_[0,32950)_only",
+  "train_windows": [
+    {
+      "name": "[0,3089)",
+      "rows": 3089,
+      "positives": 72,
+      "prevalence": 0.023309,
+      "pct_previous_gt0": 0.0,
+      "previous_gt0_and_pdays_999": 0,
+      "pct_pdays_999": 1.0,
+      "pct_cellular": 0.0,
+      "months": {
+        "may": 1.0
+      },
+      "age_min": 20,
+      "age_p99": 59.11999999999989,
+      "age_max": 60,
+      "euribor3m_min": 4.855,
+      "euribor3m_max": 4.86,
+      "emp_var_rate_min": 1.1,
+      "emp_var_rate_max": 1.1,
+      "nr_employed_min": 5191.0,
+      "nr_employed_max": 5191.0,
+      "default_unknown_rate": 0.32729,
+      "education_unknown_rate": 0.05471,
+      "job_unknown_rate": 0.015215
+    },
+    {
+      "name": "[3089,6178)",
+      "rows": 3089,
+      "positives": 111,
+      "prevalence": 0.035934,
+      "pct_previous_gt0": 0.0,
+      "previous_gt0_and_pdays_999": 0,
+      "pct_pdays_999": 1.0,
+      "pct_cellular": 0.0,
+      "months": {
+        "may": 1.0
+      },
+      "age_min": 21,
+      "age_p99": 59.0,
+      "age_max": 60,
+      "euribor3m_min": 4.856,
+      "euribor3m_max": 4.86,
+      "emp_var_rate_min": 1.1,
+      "emp_var_rate_max": 1.1,
+      "nr_employed_min": 5191.0,
+      "nr_employed_max": 5191.0,
+      "default_unknown_rate": 0.308838,
+      "education_unknown_rate": 0.043056,
+      "job_unknown_rate": 0.011007
+    },
+    {
+      "name": "[6178,9267)",
+      "rows": 3089,
+      "positives": 124,
+      "prevalence": 0.040142,
+      "pct_previous_gt0": 0.0,
+      "previous_gt0_and_pdays_999": 0,
+      "pct_pdays_999": 1.0,
+      "pct_cellular": 0.0,
+      "months": {
+        "may": 0.5131,
+        "jun": 0.4869
+      },
+      "age_min": 20,
+      "age_p99": 59.0,
+      "age_max": 61,
+      "euribor3m_min": 4.857,
+      "euribor3m_max": 4.967,
+      "emp_var_rate_min": 1.1,
+      "emp_var_rate_max": 1.4,
+      "nr_employed_min": 5191.0,
+      "nr_employed_max": 5228.1,
+      "default_unknown_rate": 0.314665,
+      "education_unknown_rate": 0.049531,
+      "job_unknown_rate": 0.011331
+    },
+    {
+      "name": "[9267,12356)",
+      "rows": 3089,
+      "positives": 126,
+      "prevalence": 0.04079,
+      "pct_previous_gt0": 0.0,
+      "previous_gt0_and_pdays_999": 0,
+      "pct_pdays_999": 1.0,
+      "pct_cellular": 0.0,
+      "months": {
+        "jun": 0.9291,
+        "jul": 0.0709
+      },
+      "age_min": 20,
+      "age_p99": 59.0,
+      "age_max": 60,
+      "euribor3m_min": 4.947,
+      "euribor3m_max": 4.967,
+      "emp_var_rate_min": 1.4,
+      "emp_var_rate_max": 1.4,
+      "nr_employed_min": 5228.1,
+      "nr_employed_max": 5228.1,
+      "default_unknown_rate": 0.300745,
+      "education_unknown_rate": 0.047912,
+      "job_unknown_rate": 0.009712
+    },
+    {
+      "name": "[12356,15445)",
+      "rows": 3089,
+      "positives": 204,
+      "prevalence": 0.066041,
+      "pct_previous_gt0": 0.0,
+      "previous_gt0_and_pdays_999": 0,
+      "pct_pdays_999": 1.0,
+      "pct_cellular": 0.889608,
+      "months": {
+        "jul": 1.0
+      },
+      "age_min": 20,
+      "age_p99": 58.0,
+      "age_max": 60,
+      "euribor3m_min": 4.957,
+      "euribor3m_max": 4.963,
+      "emp_var_rate_min": 1.4,
+      "emp_var_rate_max": 1.4,
+      "nr_employed_min": 5228.1,
+      "nr_employed_max": 5228.1,
+      "default_unknown_rate": 0.25607,
+      "education_unknown_rate": 0.033992,
+      "job_unknown_rate": 0.004208
+    },
+    {
+      "name": "[15445,18534)",
+      "rows": 3089,
+      "positives": 191,
+      "prevalence": 0.061832,
+      "pct_previous_gt0": 0.0,
+      "previous_gt0_and_pdays_999": 0,
+      "pct_pdays_999": 1.0,
+      "pct_cellular": 0.876983,
+      "months": {
+        "jul": 1.0
+      },
+      "age_min": 19,
+      "age_p99": 59.0,
+      "age_max": 60,
+      "euribor3m_min": 4.957,
+      "euribor3m_max": 4.968,
+      "emp_var_rate_min": 1.4,
+      "emp_var_rate_max": 1.4,
+      "nr_employed_min": 5228.1,
+      "nr_employed_max": 5228.1,
+      "default_unknown_rate": 0.269019,
+      "education_unknown_rate": 0.066688,
+      "job_unknown_rate": 0.010036
+    },
+    {
+      "name": "[18534,21623)",
+      "rows": 3089,
+      "positives": 188,
+      "prevalence": 0.060861,
+      "pct_previous_gt0": 0.0,
+      "previous_gt0_and_pdays_999": 0,
+      "pct_pdays_999": 1.0,
+      "pct_cellular": 0.9618,
+      "months": {
+        "aug": 0.9068,
+        "jul": 0.0932
+      },
+      "age_min": 22,
+      "age_p99": 59.0,
+      "age_max": 60,
+      "euribor3m_min": 4.963,
+      "euribor3m_max": 4.97,
+      "emp_var_rate_min": 1.4,
+      "emp_var_rate_max": 1.4,
+      "nr_employed_min": 5228.1,
+      "nr_employed_max": 5228.1,
+      "default_unknown_rate": 0.254775,
+      "education_unknown_rate": 0.021042,
+      "job_unknown_rate": 0.009712
+    },
+    {
+      "name": "[21623,24712)",
+      "rows": 3089,
+      "positives": 172,
+      "prevalence": 0.055681,
+      "pct_previous_gt0": 0.042085,
+      "previous_gt0_and_pdays_999": 124,
+      "pct_pdays_999": 0.998058,
+      "pct_cellular": 0.914859,
+      "months": {
+        "aug": 0.7685,
+        "nov": 0.2098,
+        "oct": 0.0217
+      },
+      "age_min": 18,
+      "age_p99": 59.0,
+      "age_max": 60,
+      "euribor3m_min": 4.191,
+      "euribor3m_max": 5.045,
+      "emp_var_rate_min": -0.1,
+      "emp_var_rate_max": 1.4,
+      "nr_employed_min": 5195.8,
+      "nr_employed_max": 5228.1,
+      "default_unknown_rate": 0.184526,
+      "education_unknown_rate": 0.031078,
+      "job_unknown_rate": 0.008741
+    }
+  ],
+  "blocks": {
+    "train": {
+      "name": "train",
+      "rows": 24712,
+      "positives": 1188,
+      "prevalence": 0.048074,
+      "pct_previous_gt0": 0.005261,
+      "previous_gt0_and_pdays_999": 124,
+      "pct_pdays_999": 0.999757,
+      "pct_cellular": 0.455406,
+      "months": {
+        "may": 0.3141,
+        "jul": 0.2705,
+        "aug": 0.2094,
+        "jun": 0.177,
+        "nov": 0.0262,
+        "oct": 0.0027
+      },
+      "age_min": 18,
+      "age_p99": 59.0,
+      "age_max": 61,
+      "euribor3m_min": 4.191,
+      "euribor3m_max": 5.045,
+      "emp_var_rate_min": -0.1,
+      "emp_var_rate_max": 1.4,
+      "nr_employed_min": 5191.0,
+      "nr_employed_max": 5228.1,
+      "default_unknown_rate": 0.276991,
+      "education_unknown_rate": 0.043501,
+      "job_unknown_rate": 0.009995
+    },
+    "calibration": {
+      "name": "calibration",
+      "rows": 4119,
+      "positives": 418,
+      "prevalence": 0.101481,
+      "pct_previous_gt0": 0.211702,
+      "previous_gt0_and_pdays_999": 825,
+      "pct_pdays_999": 0.988589,
+      "pct_cellular": 0.91867,
+      "months": {
+        "nov": 0.7206,
+        "apr": 0.2085,
+        "mar": 0.0685,
+        "dec": 0.0024
+      },
+      "age_min": 18,
+      "age_p99": 68.0,
+      "age_max": 95,
+      "euribor3m_min": 1.41,
+      "euribor3m_max": 4.191,
+      "emp_var_rate_min": -1.8,
+      "emp_var_rate_max": -0.1,
+      "nr_employed_min": 5099.1,
+      "nr_employed_max": 5195.8,
+      "default_unknown_rate": 0.110949,
+      "education_unknown_rate": 0.02622,
+      "job_unknown_rate": 0.000486
+    },
+    "policy_validation": {
+      "name": "policy_validation",
+      "rows": 4119,
+      "positives": 494,
+      "prevalence": 0.119932,
+      "pct_previous_gt0": 0.309056,
+      "previous_gt0_and_pdays_999": 1152,
+      "pct_pdays_999": 0.970624,
+      "pct_cellular": 0.937363,
+      "months": {
+        "may": 0.6118,
+        "apr": 0.3882
+      },
+      "age_min": 18,
+      "age_p99": 66.0,
+      "age_max": 88,
+      "euribor3m_min": 1.299,
+      "euribor3m_max": 1.41,
+      "emp_var_rate_min": -1.8,
+      "emp_var_rate_max": -1.8,
+      "nr_employed_min": 5099.1,
+      "nr_employed_max": 5099.1,
+      "default_unknown_rate": 0.173586,
+      "education_unknown_rate": 0.033746,
+      "job_unknown_rate": 0.004127
+    }
+  },
+  "vocabulary_coverage": {
+    "train_vocab_sizes": {
+      "job": 12,
+      "marital": 4,
+      "education": 8,
+      "default": 3,
+      "housing": 3,
+      "loan": 3,
+      "contact": 2,
+      "month": 6,
+      "day_of_week": 5,
+      "poutcome": 3
+    },
+    "train_months": [
+      "aug",
+      "jul",
+      "jun",
+      "may",
+      "nov",
+      "oct"
+    ],
+    "blocks": {
+      "calibration": {
+        "rows": 4119,
+        "rows_with_unseen_category": 1151,
+        "batch_unseen_rate": 0.2794367564942947,
+        "per_column_unseen_rows": {
+          "job": 0,
+          "marital": 0,
+          "education": 0,
+          "default": 0,
+          "housing": 0,
+          "loan": 0,
+          "contact": 0,
+          "month": 1151,
+          "day_of_week": 0,
+          "poutcome": 0
+        },
+        "per_column_unseen_levels": {
+          "job": [],
+          "marital": [],
+          "education": [],
+          "default": [],
+          "housing": [],
+          "loan": [],
+          "contact": [],
+          "month": [
+            "apr",
+            "dec",
+            "mar"
+          ],
+          "day_of_week": [],
+          "poutcome": []
+        }
+      },
+      "policy_validation": {
+        "rows": 4119,
+        "rows_with_unseen_category": 1599,
+        "batch_unseen_rate": 0.38820101966496723,
+        "per_column_unseen_rows": {
+          "job": 0,
+          "marital": 0,
+          "education": 0,
+          "default": 0,
+          "housing": 0,
+          "loan": 0,
+          "contact": 0,
+          "month": 1599,
+          "day_of_week": 0,
+          "poutcome": 0
+        },
+        "per_column_unseen_levels": {
+          "job": [],
+          "marital": [],
+          "education": [],
+          "default": [],
+          "housing": [],
+          "loan": [],
+          "contact": [],
+          "month": [
+            "apr"
+          ],
+          "day_of_week": [],
+          "poutcome": []
+        }
+      }
+    }
+  },
+  "adversarial_validation": {
+    "cv_folds": 5,
+    "full_blocks": {
+      "train~calibration": {
+        "A_full": 0.9998,
+        "A_no_regime": 0.7423,
+        "customer_only": 0.6757
+      },
+      "train~policy_validation": {
+        "A_full": 0.9972,
+        "A_no_regime": 0.7654,
+        "customer_only": 0.6676
+      },
+      "calibration~policy_validation": {
+        "A_full": 0.9898,
+        "A_no_regime": 0.6753,
+        "customer_only": 0.6693
+      }
+    },
+    "balanced_train_sample": {
+      "train_sample~calibration": {
+        "A_full": 0.9996,
+        "A_no_regime": 0.7341,
+        "customer_only": 0.6653
+      },
+      "train_sample~policy_validation": {
+        "A_full": 0.997,
+        "A_no_regime": 0.7572,
+        "customer_only": 0.6472
+      }
+    },
+    "random_halves_control": {
+      "A_full": 0.4955,
+      "A_no_regime": 0.5005,
+      "customer_only": 0.5008
+    }
+  },
+  "comparison_with_preview": {
+    "preview_present": true,
+    "block_prevalence_check": {
+      "train": {
+        "preview_prevalence": 0.0481,
+        "phase2_prevalence": 0.0481,
+        "abs_diff": 0.0
+      },
+      "calibration": {
+        "preview_prevalence": 0.1015,
+        "phase2_prevalence": 0.1015,
+        "abs_diff": 0.0
+      },
+      "policy_validation": {
+        "preview_prevalence": 0.1199,
+        "phase2_prevalence": 0.1199,
+        "abs_diff": 0.0
+      }
+    },
+    "unseen_month_rows_check": {
+      "calibration": {
+        "preview": 1151,
+        "phase2": 1151
+      },
+      "policy_validation": {
+        "preview": 1599,
+        "phase2": 1599
+      }
+    },
+    "explanations": [
+      "Random-halves control A_full AUC: preview=0.512 (n=4,119 per half, seed=1) vs Phase 2=0.4955 (full n=12,356 per half, seed=42) \u2014 both confirm ~0.50 null.",
+      "Adversarial validation on full unbalanced blocks (24,712 vs 4,119) uses all training rows whereas scripts/preview sampled 4,119 training rows; small AUC differences (<0.03) in A_no_regime and customer_only reflect full-train sample coverage and RNG seed."
+    ]
+  },
+  "charts_generated": [
+    {
+      "file": "01_train_window_prevalence_channel.png",
+      "title": "Training-Block Prevalence & Channel Regime Shift",
+      "scope": "train [0, 24712)",
+      "caption": "Prevalence rises from 2.3% to ~6.2% in lockstep with the shift from 0% to >88% cellular."
+    },
+    {
+      "file": "02_train_month_volume_and_rate.png",
+      "title": "Training Volume and Subscription Rate by Month",
+      "scope": "train [0, 24712)",
+      "caption": "Only 6 months appear in train; October has n=67 rows with an extreme 62.7% rate."
+    },
+    {
+      "file": "03_train_unknown_and_sparse_rates.png",
+      "title": "Training 'unknown' Category Rates",
+      "scope": "train [0, 24712)",
+      "caption": "default='unknown' accounts for 27.7% of train rows (6,845), while education is 4.35%."
+    },
+    {
+      "file": "04_train_age_distribution_by_outcome.png",
+      "title": "Training Age Distribution by Outcome",
+      "scope": "train [0, 24712)",
+      "caption": "Training ages are bounded at 18-61 (p99=59); later blocks reach 88-95."
+    },
+    {
+      "file": "05_train_duration_skew_and_leakage.png",
+      "title": "Post-Call Duration Separation in Training",
+      "scope": "train [0, 24712)",
+      "caption": "log1p(duration) strongly separates yes vs no because duration is measured after the call."
+    },
+    {
+      "file": "06_train_history_and_pdays_sentinel.png",
+      "title": "Training History Scarcity & pdays=999 Co-occurrence",
+      "scope": "train [0, 24712)",
+      "caption": "99.5% of train rows have previous=0; 124/130 prior-contact rows still carry pdays=999."
+    },
+    {
+      "file": "07_dev_block_shift_overview.png",
+      "title": "Development Block Population Shift Overview",
+      "scope": "dev [0, 32950)",
+      "caption": "Prevalence, prior-contact history (0.5%->30.9%), cellular share, and unseen months jump post-train."
+    },
+    {
+      "file": "08_dev_macro_and_age_shift.png",
+      "title": "Macroeconomic & Age Shift Across Development Blocks",
+      "scope": "dev [0, 32950)",
+      "caption": "Set B euribor3m is nearly disjoint across blocks; age extends well above train max (61)."
+    },
+    {
+      "file": "09_adversarial_validation_auc.png",
+      "title": "Adversarial Validation AUC Across Development Blocks",
+      "scope": "dev [0, 32950)",
+      "caption": "A_full separates blocks nearly perfectly (~0.99-1.00); dropping regime features lowers AUC to ~0.68-0.76."
+    }
+  ]
+}

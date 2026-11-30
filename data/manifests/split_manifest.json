@@ -1,0 +1,60 @@
+{
+  "version": "temporal_v1",
+  "preserve_order": true,
+  "expected_rows": 41188,
+  "data_sha256": "74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8",
+  "partitions": {
+    "train": [
+      0,
+      24712
+    ],
+    "calibration": [
+      24712,
+      28831
+    ],
+    "policy_validation": [
+      28831,
+      32950
+    ],
+    "final_test": [
+      32950,
+      41188
+    ]
+  },
+  "forward_folds": [
+    {
+      "name": "fold_1",
+      "train": [
+        0,
+        10000
+      ],
+      "val": [
+        10000,
+        14904
+      ]
+    },
+    {
+      "name": "fold_2",
+      "train": [
+        0,
+        14904
+      ],
+      "val": [
+        14904,
+        19808
+      ]
+    },
+    {
+      "name": "fold_3",
+      "train": [
+        0,
+        19808
+      ],
+      "val": [
+        19808,
+        24712
+      ]
+    }
+  ],
+  "manifest_sha256": "7f2755147a1611f5fe8c8fe241c7de9c60da9aed183f1196b0053844a59bbca2"
+}

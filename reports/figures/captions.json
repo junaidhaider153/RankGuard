@@ -1,0 +1,98 @@
+[
+  {
+    "file": "01_train_window_prevalence_channel.png",
+    "title": "Training-Block Prevalence & Channel Regime Shift",
+    "scope": "train [0, 24712)",
+    "caption": "Prevalence rises from 2.3% to ~6.2% in lockstep with the shift from 0% to >88% cellular."
+  },
+  {
+    "file": "02_train_month_volume_and_rate.png",
+    "title": "Training Volume and Subscription Rate by Month",
+    "scope": "train [0, 24712)",
+    "caption": "Only 6 months appear in train; October has n=67 rows with an extreme 62.7% rate."
+  },
+  {
+    "file": "03_train_unknown_and_sparse_rates.png",
+    "title": "Training 'unknown' Category Rates",
+    "scope": "train [0, 24712)",
+    "caption": "default='unknown' accounts for 27.7% of train rows (6,845), while education is 4.35%."
+  },
+  {
+    "file": "04_train_age_distribution_by_outcome.png",
+    "title": "Training Age Distribution by Outcome",
+    "scope": "train [0, 24712)",
+    "caption": "Training ages are bounded at 18-61 (p99=59); later blocks reach 88-95."
+  },
+  {
+    "file": "05_train_duration_skew_and_leakage.png",
+    "title": "Post-Call Duration Separation in Training",
+    "scope": "train [0, 24712)",
+    "caption": "log1p(duration) strongly separates yes vs no because duration is measured after the call."
+  },
+  {
+    "file": "06_train_history_and_pdays_sentinel.png",
+    "title": "Training History Scarcity & pdays=999 Co-occurrence",
+    "scope": "train [0, 24712)",
+    "caption": "99.5% of train rows have previous=0; 124/130 prior-contact rows still carry pdays=999."
+  },
+  {
+    "file": "07_dev_block_shift_overview.png",
+    "title": "Development Block Population Shift Overview",
+    "scope": "dev [0, 32950)",
+    "caption": "Prevalence, prior-contact history (0.5%->30.9%), cellular share, and unseen months jump post-train."
+  },
+  {
+    "file": "08_dev_macro_and_age_shift.png",
+    "title": "Macroeconomic & Age Shift Across Development Blocks",
+    "scope": "dev [0, 32950)",
+    "caption": "Set B euribor3m is nearly disjoint across blocks; age extends well above train max (61)."
+  },
+  {
+    "file": "09_adversarial_validation_auc.png",
+    "title": "Adversarial Validation AUC Across Development Blocks",
+    "scope": "dev [0, 32950)",
+    "caption": "A_full separates blocks nearly perfectly (~0.99-1.00); dropping regime features lowers AUC to ~0.68-0.76."
+  },
+  {
+    "file": "10_capacity_curve.png",
+    "title": "Model Capacity Curves (Tree Depth & LogReg C)",
+    "scope": "train forward folds [0, 24712)",
+    "caption": "Train AP rises steeply with tree depth while forward validation AP remains flat near baseline."
+  },
+  {
+    "file": "11_learning_curve_confounded.png",
+    "title": "Prefix Learning Curve (Confounded Volume & Period)",
+    "scope": "train prefixes -> [19808, 24712)",
+    "caption": "Prefix length is confounded with channel (0%->88% cellular) and month shift after row 12,356."
+  },
+  {
+    "file": "12_calibration_reliability.png",
+    "title": "Raw vs Sigmoid-Calibrated Reliability & Prior Shift",
+    "scope": "policy_validation [28831, 32950)",
+    "caption": "Sigmoid calibration on FrozenEstimator corrects prior shift (4.8% -> 10.2% cal), lowering Brier and log-loss on policy validation (12.0% observed)."
+  },
+  {
+    "file": "13_policy_sensitivity.png",
+    "title": "Policy Sensitivity Over Cost and Capacity",
+    "scope": "development:policy_validation_[28831,32950)",
+    "caption": "Offline value across costs [2.0, 5.0, 10.0] and capacities [0.1, 0.2, 0.3]; default binding constraint=capacity."
+  },
+  {
+    "file": "14_lab_a_residuals.png",
+    "title": "Lab A Duration Residuals and Workload Bias",
+    "scope": "train [0, 24712) -> policy_validation [28831, 32950) (calibration unused)",
+    "caption": "MAE winner ridge_log1p under-forecasts total workload before bias correction; duan_smearing minimizes absolute workload bias on policy validation."
+  },
+  {
+    "file": "15_lab_b_svd_2d.png",
+    "title": "Lab B TruncatedSVD 2D Projection",
+    "scope": "train [0, 24712) sample",
+    "caption": "2D TruncatedSVD projection of sparse Set A inputs shows heavy class overlap."
+  },
+  {
+    "file": "16_lab_b_clusters_and_anomalies.png",
+    "title": "Lab B Silhouette Sweep & IsolationForest Warning Rates",
+    "scope": "dev [0, 32950) + seeded synthetic defects",
+    "caption": "MiniBatchKMeans chooses k=2 without y; IsolationForest flags drift and seeded synthetic defects without deleting rows."
+  }
+]

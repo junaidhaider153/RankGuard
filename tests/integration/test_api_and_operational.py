@@ -1,0 +1,210 @@
+"""Operational API, CLI, security-gate, readiness (503), and rollback tests."""
+
+from __future__ import annotations
+
+import json
+import shutil
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+from typer.testing import CliRunner
+
+from rankguard.api import create_app
+from rankguard.cli import app as cli_app
+from rankguard.config import get_repo_root, load_configs
+from rankguard.data import load_dev_data
+from rankguard.features import resolve_feature_columns
+from rankguard.predict import BundleManager
+from rankguard.storage.local_sqlite import LocalSQLiteStore
+
+
+def _sample_records(n: int = 20) -> list[dict]:
+    cfg, _ = load_configs()
+    dev_df = load_dev_data(cfg)
+    p0, _ = cfg.splits.partitions.policy_validation
+    cols = list(resolve_feature_columns(cfg, variant="A_no_regime").input_columns)
+    out = []
+    for _, row in dev_df.iloc[p0 : p0 + n].iterrows():
+        rec = {"record_id": int(row["record_id"])}
+        for c in cols:
+            v = row[c]
+            rec[c] = v.item() if hasattr(v, "item") else v
+        out.append(rec)
+    return out
+
+
+@pytest.mark.needs_data
+def test_api_health_predict_batch_contracts_and_small_batch(tmp_path) -> None:
+    cfg, pol_cfg = load_configs()
+    store = LocalSQLiteStore(db_path=tmp_path / "ops.db")
+    mgr = BundleManager(
+        bundles_root=get_repo_root() / "artifacts",
+        store=store,
+        bank_cfg=cfg,
+        policy_cfg=pol_cfg,
+    )
+    assert mgr.load(version="v1.0.0")
+    client = TestClient(create_app(manager=mgr))
+
+    h = client.get("/health")
+    assert h.status_code == 200
+    h_json = h.json()
+    assert h_json["status"] == "ready"
+    assert h_json["model_version"] == "v1.0.0"
+    assert h_json["bundle_sha256_verified"] is True
+    assert h_json["runtime_verified"] is True
+
+    recs = _sample_records(100)
+
+    # Single predict: no `selected` field
+    r_single = client.post("/predict", json=recs[0])
+    assert r_single.status_code == 200
+    assert "selected" not in r_single.json()
+    assert 0.0 <= r_single.json()["subscription_probability"] <= 1.0
+
+    # Single predict rejects forbidden column and unexpected field
+    r_forbid = client.post("/predict", json={**recs[0], "duration": 200})
+    assert r_forbid.status_code == 422
+    assert r_forbid.json()["detail"]["errors"][0]["code"] == "forbidden_field"
+
+    r_extra = client.post("/predict", json={**recs[0], "unknown_extra_col": 123})
+    assert r_extra.status_code == 422
+    assert r_extra.json()["detail"]["errors"][0]["code"] == "unexpected_field"
+
+    # Mixed batch: 5 bad + 95 valid -> capacity = floor(0.20 * 95) = 19
+    mixed = [dict(r) for r in recs]
+    mixed[0]["age"] = None
+    mixed[1]["duration"] = 50
+    del mixed[2]["job"]
+    mixed[3]["record_id"] = mixed[4]["record_id"]  # duplicate
+    mixed[5]["unexpected_field"] = "bad"
+    r_mix = client.post("/predict-batch", json={"records": mixed})
+    assert r_mix.status_code == 200
+    mj = r_mix.json()
+    assert mj["valid_count"] == 95
+    assert mj["rejected_count"] == 5
+    assert mj["capacity_limit"] == 19
+    assert mj["selected_count"] == 19
+
+    # Small batch N < 5 -> selects 0 with warning
+    r_small = client.post("/predict-batch", json={"records": recs[:4]})
+    assert r_small.status_code == 200
+    assert r_small.json()["selected_count"] == 0
+    assert "small_batch_floor_zero" in r_small.json()["warnings"]
+
+    # All invalid batch -> HTTP 200, valid_count=0
+    bad_all = [{k: v for k, v in r.items() if k != "age"} for r in recs[:3]]
+    r_zero = client.post("/predict-batch", json={"records": bad_all})
+    assert r_zero.status_code == 200
+    assert r_zero.json()["valid_count"] == 0
+    assert r_zero.json()["selected_count"] == 0
+
+    # > 1000 rows -> 422; invalid capacity_override -> 422
+    too_big = [{**recs[0], "record_id": i + 90000} for i in range(1001)]
+    assert client.post("/predict-batch", json={"records": too_big}).status_code == 422
+    assert (
+        client.post(
+            "/predict-batch", json={"records": recs[:10], "capacity_override": 0.9}
+        ).status_code
+        == 422
+    )
+
+
+@pytest.mark.needs_data
+def test_corrupt_missing_and_runtime_mismatch_return_503(tmp_path) -> None:
+    src_dir = get_repo_root() / "artifacts" / "v1.0.0"
+
+    # 1. Corrupt artifact
+    d1 = tmp_path / "b1" / "v1.0.0"
+    shutil.copytree(src_dir, d1)
+    (d1 / "calibrator.joblib").write_bytes(b"corrupt")
+    m1 = BundleManager(bundles_root=tmp_path / "b1")
+    assert m1.load("v1.0.0") is False
+    c1 = TestClient(create_app(manager=m1))
+    assert c1.get("/health").status_code == 503
+    assert c1.post("/predict", json=_sample_records(1)[0]).status_code == 503
+
+    # 2. Missing artifact
+    d2 = tmp_path / "b2" / "v1.0.0"
+    shutil.copytree(src_dir, d2)
+    (d2 / "policy.json").unlink()
+    m2 = BundleManager(bundles_root=tmp_path / "b2")
+    assert m2.load("v1.0.0") is False
+    assert TestClient(create_app(manager=m2)).get("/health").status_code == 503
+
+    # 3. Runtime version mismatch (SVC-011)
+    d3 = tmp_path / "b3" / "v1.0.0"
+    shutil.copytree(src_dir, d3)
+    manifest_p = d3 / "bundle_manifest.json"
+    manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
+    manifest["runtime_versions"]["python"] = "3.99"
+    manifest_p.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    # Update manifest sha in checksums? Actually checksums.sha256 excludes manifest,
+    # wait: let's check both runtime_verified=False -> 503
+    m3 = BundleManager(bundles_root=tmp_path / "b3")
+    assert m3.load("v1.0.0") is False
+    assert m3.runtime_verified is False
+    assert TestClient(create_app(manager=m3)).get("/health").status_code == 503
+
+
+@pytest.mark.needs_data
+def test_cli_score_batch_errors_and_rollback_to_prior_bundle(tmp_path) -> None:
+    cfg, pol_cfg = load_configs()
+    recs = _sample_records(12)
+    recs[2]["age"] = "forty"  # bad type in one row only
+    in_csv = tmp_path / "mix.csv"
+    out_csv = tmp_path / "preds.csv"
+    err_csv = tmp_path / "errors.csv"
+    pd.DataFrame(recs).to_csv(in_csv, index=False)
+
+    runner = CliRunner()
+    cli_res = runner.invoke(
+        cli_app,
+        [
+            "score-batch",
+            "--input",
+            str(in_csv),
+            "--output",
+            str(out_csv),
+            "--errors",
+            str(err_csv),
+            "--bundle-version",
+            "v1.0.0",
+        ],
+    )
+    assert cli_res.exit_code == 0, cli_res.output
+    preds_df = pd.read_csv(out_csv)
+    errs_df = pd.read_csv(err_csv)
+    assert len(preds_df) == 11
+    assert len(errs_df) == 1
+    assert errs_df.loc[0, "code"] == "invalid_type"
+
+    # Rollback test using isolated copy of artifacts & isolated SQLite store
+    bundles_copy = tmp_path / "bundles"
+    shutil.copytree(get_repo_root() / "artifacts" / "v1.0.0", bundles_copy / "v1.0.0")
+    shutil.copytree(get_repo_root() / "artifacts" / "v0.9.0", bundles_copy / "v0.9.0")
+    store = LocalSQLiteStore(db_path=tmp_path / "rb.db", default_bundle_version="v1.0.0")
+    mgr = BundleManager(bundles_root=bundles_copy, store=store, bank_cfg=cfg, policy_cfg=pol_cfg)
+    assert mgr.load() is True
+    client = TestClient(create_app(manager=mgr))
+    assert client.get("/health").json()["model_version"] == "v1.0.0"
+
+    rb_resp = client.post(
+        "/bundles/activate",
+        json={"version": "v0.9.0", "reason": "canary_regression"},
+    )
+    assert rb_resp.status_code == 200
+    assert rb_resp.json()["model_version"] == "v0.9.0"
+    assert client.get("/health").json()["model_version"] == "v0.9.0"
+    assert store.get_active_bundle_version() == "v0.9.0"
+
+    # Restore v1.0.0 cleanly
+    assert (
+        client.post(
+            "/bundles/activate",
+            json={"version": "v1.0.0", "reason": "restore"},
+        ).status_code
+        == 200
+    )
+    assert client.get("/health").json()["model_version"] == "v1.0.0"

@@ -1,0 +1,371 @@
+{
+  "scope": "training_block_only_[0,24712)",
+  "rows": 24712,
+  "raw_columns_checked": 21,
+  "dtypes": {
+    "age": "int64",
+    "job": "str",
+    "marital": "str",
+    "education": "str",
+    "default": "str",
+    "housing": "str",
+    "loan": "str",
+    "contact": "str",
+    "month": "str",
+    "day_of_week": "str",
+    "duration": "int64",
+    "campaign": "int64",
+    "pdays": "int64",
+    "previous": "int64",
+    "poutcome": "str",
+    "emp.var.rate": "float64",
+    "cons.price.idx": "float64",
+    "cons.conf.idx": "float64",
+    "euribor3m": "float64",
+    "nr.employed": "float64",
+    "y": "str"
+  },
+  "null_counts": {
+    "age": 0,
+    "job": 0,
+    "marital": 0,
+    "education": 0,
+    "default": 0,
+    "housing": 0,
+    "loan": 0,
+    "contact": 0,
+    "month": 0,
+    "day_of_week": 0,
+    "duration": 0,
+    "campaign": 0,
+    "pdays": 0,
+    "previous": 0,
+    "poutcome": 0,
+    "emp.var.rate": 0,
+    "cons.price.idx": 0,
+    "cons.conf.idx": 0,
+    "euribor3m": 0,
+    "nr.employed": 0,
+    "y": 0
+  },
+  "null_rates": {
+    "age": 0.0,
+    "job": 0.0,
+    "marital": 0.0,
+    "education": 0.0,
+    "default": 0.0,
+    "housing": 0.0,
+    "loan": 0.0,
+    "contact": 0.0,
+    "month": 0.0,
+    "day_of_week": 0.0,
+    "duration": 0.0,
+    "campaign": 0.0,
+    "pdays": 0.0,
+    "previous": 0.0,
+    "poutcome": 0.0,
+    "emp.var.rate": 0.0,
+    "cons.price.idx": 0.0,
+    "cons.conf.idx": 0.0,
+    "euribor3m": 0.0,
+    "nr.employed": 0.0,
+    "y": 0.0
+  },
+  "unknown_rates": {
+    "job": 0.009995,
+    "marital": 0.001619,
+    "education": 0.043501,
+    "default": 0.276991,
+    "housing": 0.024968,
+    "loan": 0.024968,
+    "contact": 0.0,
+    "month": 0.0,
+    "day_of_week": 0.0,
+    "poutcome": 0.0
+  },
+  "categorical_summary": {
+    "job": {
+      "n_levels": 12,
+      "unknown_count": 247,
+      "unknown_rate": 0.009995,
+      "counts": {
+        "admin.": 6072,
+        "blue-collar": 6006,
+        "technician": 4392,
+        "services": 2464,
+        "management": 1594,
+        "entrepreneur": 866,
+        "self-employed": 843,
+        "housemaid": 764,
+        "retired": 742,
+        "unemployed": 544,
+        "unknown": 247,
+        "student": 178
+      },
+      "rare_levels_lt_20": {}
+    },
+    "marital": {
+      "n_levels": 4,
+      "unknown_count": 40,
+      "unknown_rate": 0.001619,
+      "counts": {
+        "married": 15792,
+        "single": 6045,
+        "divorced": 2835,
+        "unknown": 40
+      },
+      "rare_levels_lt_20": {}
+    },
+    "education": {
+      "n_levels": 8,
+      "unknown_count": 1075,
+      "unknown_rate": 0.043501,
+      "counts": {
+        "university.degree": 6832,
+        "high.school": 5577,
+        "basic.9y": 3748,
+        "professional.course": 3263,
+        "basic.4y": 2736,
+        "basic.6y": 1472,
+        "unknown": 1075,
+        "illiterate": 9
+      },
+      "rare_levels_lt_20": {
+        "illiterate": 9
+      }
+    },
+    "default": {
+      "n_levels": 3,
+      "unknown_count": 6845,
+      "unknown_rate": 0.276991,
+      "counts": {
+        "no": 17865,
+        "unknown": 6845,
+        "yes": 2
+      },
+      "rare_levels_lt_20": {
+        "yes": 2
+      }
+    },
+    "housing": {
+      "n_levels": 3,
+      "unknown_count": 617,
+      "unknown_rate": 0.024968,
+      "counts": {
+        "yes": 12266,
+        "no": 11829,
+        "unknown": 617
+      },
+      "rare_levels_lt_20": {}
+    },
+    "loan": {
+      "n_levels": 3,
+      "unknown_count": 617,
+      "unknown_rate": 0.024968,
+      "counts": {
+        "no": 20367,
+        "yes": 3728,
+        "unknown": 617
+      },
+      "rare_levels_lt_20": {}
+    },
+    "contact": {
+      "n_levels": 2,
+      "unknown_count": 0,
+      "unknown_rate": 0.0,
+      "counts": {
+        "telephone": 13458,
+        "cellular": 11254
+      },
+      "rare_levels_lt_20": {}
+    },
+    "month": {
+      "n_levels": 6,
+      "unknown_count": 0,
+      "unknown_rate": 0.0,
+      "counts": {
+        "may": 7763,
+        "jul": 6685,
+        "aug": 5175,
+        "jun": 4374,
+        "nov": 648,
+        "oct": 67
+      },
+      "rare_levels_lt_20": {}
+    },
+    "day_of_week": {
+      "n_levels": 5,
+      "unknown_count": 0,
+      "unknown_rate": 0.0,
+      "counts": {
+        "mon": 5466,
+        "wed": 4956,
+        "tue": 4934,
+        "thu": 4879,
+        "fri": 4477
+      },
+      "rare_levels_lt_20": {}
+    },
+    "poutcome": {
+      "n_levels": 3,
+      "unknown_count": 0,
+      "unknown_rate": 0.0,
+      "counts": {
+        "nonexistent": 24582,
+        "failure": 124,
+        "success": 6
+      },
+      "rare_levels_lt_20": {
+        "success": 6
+      }
+    }
+  },
+  "numeric_summary": {
+    "age": {
+      "min": 18.0,
+      "p50": 39.0,
+      "p95": 57.0,
+      "p99": 59.0,
+      "max": 61.0,
+      "skew": 0.2989,
+      "n_unique": 44,
+      "top_value_share": 0.046819
+    },
+    "pdays": {
+      "min": 3.0,
+      "p50": 999.0,
+      "p95": 999.0,
+      "p99": 999.0,
+      "max": 999.0,
+      "skew": -64.1574,
+      "n_unique": 5,
+      "top_value_share": 0.999757
+    },
+    "previous": {
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0,
+      "p99": 0.0,
+      "max": 1.0,
+      "skew": 13.6792,
+      "n_unique": 2,
+      "top_value_share": 0.994739
+    },
+    "duration": {
+      "min": 0.0,
+      "p50": 172.0,
+      "p95": 753.0,
+      "p99": 1280.5599999999977,
+      "max": 4918.0,
+      "skew": 3.4871,
+      "n_unique": 1388,
+      "top_value_share": 0.004735
+    },
+    "campaign": {
+      "min": 1.0,
+      "p50": 2.0,
+      "p95": 9.0,
+      "p99": 17.0,
+      "max": 56.0,
+      "skew": 4.3267,
+      "n_unique": 42,
+      "top_value_share": 0.389042
+    },
+    "emp.var.rate": {
+      "min": -0.1,
+      "p50": 1.4,
+      "p95": 1.4,
+      "p99": 1.4,
+      "max": 1.4,
+      "skew": -3.5851,
+      "n_unique": 3,
+      "top_value_share": 0.656928
+    },
+    "cons.price.idx": {
+      "min": 93.2,
+      "p50": 93.918,
+      "p95": 94.465,
+      "p99": 94.465,
+      "max": 94.465,
+      "skew": -0.0943,
+      "n_unique": 6,
+      "top_value_share": 0.314139
+    },
+    "cons.conf.idx": {
+      "min": -42.7,
+      "p50": -36.4,
+      "p95": -36.1,
+      "p99": -36.1,
+      "max": -36.1,
+      "skew": -0.1219,
+      "n_unique": 6,
+      "top_value_share": 0.314139
+    },
+    "euribor3m": {
+      "min": 4.191,
+      "p50": 4.96,
+      "p95": 4.967,
+      "p99": 4.968,
+      "max": 5.045,
+      "skew": -4.603,
+      "n_unique": 45,
+      "top_value_share": 0.116057
+    },
+    "nr.employed": {
+      "min": 5191.0,
+      "p50": 5228.1,
+      "p95": 5228.1,
+      "p99": 5228.1,
+      "max": 5228.1,
+      "skew": -0.667,
+      "n_unique": 3,
+      "top_value_share": 0.656928
+    }
+  },
+  "near_constant_columns": {
+    "pdays": {
+      "top_value": 999.0,
+      "top_value_share": 0.999757
+    },
+    "previous": {
+      "top_value": 0.0,
+      "top_value_share": 0.994739
+    }
+  },
+  "sentinels": {
+    "pdays_999_count": 24706,
+    "pdays_999_rate": 0.999757,
+    "pdays_non_sentinel_count": 6
+  },
+  "duplicates": {
+    "exact_duplicate_feature_rows": 7,
+    "exact_duplicate_feature_plus_target_rows": 7,
+    "handling": "retain_all_rows_no_customer_id"
+  },
+  "cross_field_warnings": {
+    "previous == 0 and poutcome != 'nonexistent'": {
+      "count": 0,
+      "rate": 0.0,
+      "severity": "WARNING",
+      "action": "warn_only_never_delete"
+    },
+    "previous > 0 and poutcome == 'nonexistent'": {
+      "count": 0,
+      "rate": 0.0,
+      "severity": "WARNING",
+      "action": "warn_only_never_delete"
+    },
+    "previous == 0 and pdays != 999": {
+      "count": 0,
+      "rate": 0.0,
+      "severity": "WARNING",
+      "action": "warn_only_never_delete"
+    },
+    "previous > 0 and pdays == 999": {
+      "count": 124,
+      "rate": 0.005017805114923924,
+      "severity": "INFORMATIONAL",
+      "action": "warn_only_never_delete"
+    }
+  }
+}

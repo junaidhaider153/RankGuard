@@ -1,0 +1,438 @@
+{
+  "lab_a": {
+    "scope": "train_[0,24712)_to_policy_validation_[28831,32950)_calibration_unused",
+    "calibration_block_used": false,
+    "variant": "A_no_regime",
+    "candidates": [
+      {
+        "candidate": "dummy_median",
+        "forward_fold_maes": [
+          165.6038,
+          170.0965,
+          141.8579
+        ],
+        "forward_mean_mae": 159.1861,
+        "forward_fold_bias_pct": [
+          -26.2,
+          -30.4,
+          -19.1
+        ],
+        "policy_validation_metrics": {
+          "n_rows": 4119,
+          "mae_seconds": 164.3697,
+          "unclipped_mae_seconds": 164.3697,
+          "negative_predictions_clipped": 0,
+          "rmse_seconds": 267.2282,
+          "r2": -0.160037,
+          "medae_seconds": 98.0,
+          "actual_total_seconds": 1117303.0,
+          "predicted_total_seconds": 708468.0,
+          "total_workload_bias_seconds": -408835.0,
+          "total_workload_bias_pct": -36.5912
+        },
+        "policy_validation_handling_minutes_raw": 13867.3
+      },
+      {
+        "candidate": "ridge",
+        "forward_fold_maes": [
+          183.1271,
+          187.9317,
+          172.3515
+        ],
+        "forward_mean_mae": 181.1368,
+        "forward_fold_bias_pct": [
+          1.69,
+          -1.81,
+          15.94
+        ],
+        "policy_validation_metrics": {
+          "n_rows": 4119,
+          "mae_seconds": 172.6664,
+          "unclipped_mae_seconds": 173.2672,
+          "negative_predictions_clipped": 36,
+          "rmse_seconds": 261.718,
+          "r2": -0.11269,
+          "medae_seconds": 122.3894,
+          "actual_total_seconds": 1117303.0,
+          "predicted_total_seconds": 1007808.95,
+          "total_workload_bias_seconds": -109494.05,
+          "total_workload_bias_pct": -9.7999
+        },
+        "policy_validation_handling_minutes_raw": 18856.32
+      },
+      {
+        "candidate": "hgb_squared_error",
+        "forward_fold_maes": [
+          183.4444,
+          188.0496,
+          173.5675
+        ],
+        "forward_mean_mae": 181.6872,
+        "forward_fold_bias_pct": [
+          1.57,
+          -1.7,
+          16.98
+        ],
+        "policy_validation_metrics": {
+          "n_rows": 4119,
+          "mae_seconds": 167.6594,
+          "unclipped_mae_seconds": 167.6594,
+          "negative_predictions_clipped": 0,
+          "rmse_seconds": 248.9226,
+          "r2": -0.00655,
+          "medae_seconds": 128.0613,
+          "actual_total_seconds": 1117303.0,
+          "predicted_total_seconds": 1039649.38,
+          "total_workload_bias_seconds": -77653.62,
+          "total_workload_bias_pct": -6.9501
+        },
+        "policy_validation_handling_minutes_raw": 19386.99
+      },
+      {
+        "candidate": "hgb_absolute_error",
+        "forward_fold_maes": [
+          166.0895,
+          170.1649,
+          141.8373
+        ],
+        "forward_mean_mae": 159.3639,
+        "forward_fold_bias_pct": [
+          -25.72,
+          -30.33,
+          -19.28
+        ],
+        "policy_validation_metrics": {
+          "n_rows": 4119,
+          "mae_seconds": 164.9606,
+          "unclipped_mae_seconds": 164.9606,
+          "negative_predictions_clipped": 0,
+          "rmse_seconds": 268.5337,
+          "r2": -0.171399,
+          "medae_seconds": 97.3057,
+          "actual_total_seconds": 1117303.0,
+          "predicted_total_seconds": 694162.0,
+          "total_workload_bias_seconds": -423141.0,
+          "total_workload_bias_pct": -37.8716
+        },
+        "policy_validation_handling_minutes_raw": 13628.87
+      },
+      {
+        "candidate": "ridge_log1p",
+        "forward_fold_maes": [
+          165.4892,
+          169.8918,
+          140.7657
+        ],
+        "forward_mean_mae": 158.7156,
+        "forward_fold_bias_pct": [
+          -27.42,
+          -32.29,
+          -21.24
+        ],
+        "policy_validation_metrics": {
+          "n_rows": 4119,
+          "mae_seconds": 176.5703,
+          "unclipped_mae_seconds": 176.5703,
+          "negative_predictions_clipped": 0,
+          "rmse_seconds": 309.3938,
+          "r2": -0.554999,
+          "medae_seconds": 99.2249,
+          "actual_total_seconds": 1117303.0,
+          "predicted_total_seconds": 739838.59,
+          "total_workload_bias_seconds": -377464.41,
+          "total_workload_bias_pct": -33.7835
+        },
+        "policy_validation_handling_minutes_raw": 14390.14
+      },
+      {
+        "candidate": "hgb_log1p",
+        "forward_fold_maes": [
+          165.8809,
+          169.7312,
+          141.1467
+        ],
+        "forward_mean_mae": 158.9196,
+        "forward_fold_bias_pct": [
+          -27.24,
+          -32.3,
+          -20.61
+        ],
+        "policy_validation_metrics": {
+          "n_rows": 4119,
+          "mae_seconds": 164.7947,
+          "unclipped_mae_seconds": 164.7947,
+          "negative_predictions_clipped": 0,
+          "rmse_seconds": 268.022,
+          "r2": -0.166939,
+          "medae_seconds": 98.1178,
+          "actual_total_seconds": 1117303.0,
+          "predicted_total_seconds": 699448.65,
+          "total_workload_bias_seconds": -417854.35,
+          "total_workload_bias_pct": -37.3985
+        },
+        "policy_validation_handling_minutes_raw": 13716.98
+      }
+    ],
+    "winner_candidate": "ridge_log1p",
+    "bias_handling_comparison_policy_val": {
+      "none": {
+        "n_rows": 4119,
+        "mae_seconds": 176.5703,
+        "unclipped_mae_seconds": 176.5703,
+        "negative_predictions_clipped": 0,
+        "rmse_seconds": 309.3938,
+        "r2": -0.554999,
+        "medae_seconds": 99.2249,
+        "actual_total_seconds": 1117303.0,
+        "predicted_total_seconds": 739838.59,
+        "total_workload_bias_seconds": -377464.41,
+        "total_workload_bias_pct": -33.7835,
+        "handling_minutes": 14390.14,
+        "actual_handling_minutes": 20681.22
+      },
+      "scale_factor_fit_on_train_residuals": {
+        "n_rows": 4119,
+        "mae_seconds": 185.7642,
+        "unclipped_mae_seconds": 185.7642,
+        "negative_predictions_clipped": 0,
+        "rmse_seconds": 346.0585,
+        "r2": -0.945388,
+        "medae_seconds": 125.5883,
+        "actual_total_seconds": 1117303.0,
+        "predicted_total_seconds": 1090198.11,
+        "total_workload_bias_seconds": -27104.89,
+        "total_workload_bias_pct": -2.4259,
+        "handling_minutes": 20229.47,
+        "actual_handling_minutes": 20681.22
+      },
+      "duan_smearing": {
+        "n_rows": 4119,
+        "mae_seconds": 185.7315,
+        "unclipped_mae_seconds": 185.7315,
+        "negative_predictions_clipped": 0,
+        "rmse_seconds": 345.7581,
+        "r2": -0.942011,
+        "medae_seconds": 125.577,
+        "actual_total_seconds": 1117303.0,
+        "predicted_total_seconds": 1090264.99,
+        "total_workload_bias_seconds": -27038.01,
+        "total_workload_bias_pct": -2.4199,
+        "handling_minutes": 20230.58,
+        "actual_handling_minutes": 20681.22
+      }
+    },
+    "chosen_bias_handling": "duan_smearing",
+    "scale_factor_fit_on_train_residuals": 1.473562,
+    "duan_smear_factor_fit_on_train": 1.47103,
+    "retransformation_bias_explanation": "By Jensen's inequality, for convex exp(z) - 1, E[exp(Z) - 1] > exp(E[Z]) - 1 when log-scale residuals have positive variance. Fitting a model on log1p(duration) and inverting with expm1 estimates the conditional geometric mean (closer to the median) rather than the conditional arithmetic mean, systematically under-forecasting total call-center workload. Similarly, absolute-error (L1) models estimate the conditional median of right-skewed duration and under-forecast total workload unless adjusted (e.g., via Duan smearing E[exp(eps)] or a training-residual scale factor).",
+    "artifact_path": "D:\\RankGuard\\artifacts\\v1.0.0\\reg_pipeline.joblib"
+  },
+  "lab_b": {
+    "scope": "development_rows_[0,32950)_only",
+    "clustering": {
+      "features_used": [
+        "age",
+        "job",
+        "marital",
+        "education",
+        "default",
+        "housing",
+        "loan",
+        "pdays",
+        "previous",
+        "poutcome"
+      ],
+      "excluded_features": [
+        "campaign",
+        "contact",
+        "day_of_week",
+        "duration",
+        "month",
+        "record_id",
+        "y"
+      ],
+      "near_constant_history_in_train": {
+        "previous_eq_0_share": 0.994739,
+        "pdays_eq_999_share": 0.999757,
+        "note": "History features are ~constant in training (99.5% previous==0, 99.98% pdays==999), so segments are driven by age/job/marital/education/default and one-hot dummy scale dominance; do not interpret as customer personas."
+      },
+      "k_sweep": [
+        {
+          "k": 2,
+          "silhouette_sample": 0.15114,
+          "inertia": 163161.06,
+          "silhouette_rows": 3000
+        },
+        {
+          "k": 3,
+          "silhouette_sample": 0.0593,
+          "inertia": 160928.48,
+          "silhouette_rows": 3000
+        },
+        {
+          "k": 4,
+          "silhouette_sample": 0.13274,
+          "inertia": 132236.54,
+          "silhouette_rows": 3000
+        },
+        {
+          "k": 5,
+          "silhouette_sample": 0.11582,
+          "inertia": 126371.43,
+          "silhouette_rows": 3000
+        },
+        {
+          "k": 6,
+          "silhouette_sample": 0.09717,
+          "inertia": 124964.85,
+          "silhouette_rows": 3000
+        }
+      ],
+      "chosen_k": 2,
+      "y_used_to_choose_k": false,
+      "stability_3_seeds": {
+        "seeds": [
+          42,
+          101,
+          2026
+        ],
+        "silhouettes": [
+          0.15114,
+          0.15462,
+          0.16148
+        ],
+        "pairwise_ari": [
+          0.6524,
+          0.8292,
+          0.7878
+        ],
+        "mean_ari": 0.7565
+      },
+      "post_freeze_cluster_rates": {
+        "train": [
+          {
+            "cluster": 0,
+            "count": 13579,
+            "share": 0.5495,
+            "positives": 698,
+            "yes_rate": 0.0514
+          },
+          {
+            "cluster": 1,
+            "count": 11133,
+            "share": 0.4505,
+            "positives": 490,
+            "yes_rate": 0.04401
+          }
+        ],
+        "calibration": [
+          {
+            "cluster": 0,
+            "count": 2756,
+            "share": 0.6691,
+            "positives": 297,
+            "yes_rate": 0.10776
+          },
+          {
+            "cluster": 1,
+            "count": 1363,
+            "share": 0.3309,
+            "positives": 121,
+            "yes_rate": 0.08877
+          }
+        ],
+        "policy_validation": [
+          {
+            "cluster": 0,
+            "count": 2985,
+            "share": 0.7247,
+            "positives": 336,
+            "yes_rate": 0.11256
+          },
+          {
+            "cluster": 1,
+            "count": 1134,
+            "share": 0.2753,
+            "positives": 158,
+            "yes_rate": 0.13933
+          }
+        ]
+      }
+    },
+    "dimensionality_reduction": {
+      "n_sparse_features": 40,
+      "n_components_fit": 20,
+      "cumulative_explained_variance_2": 0.2017,
+      "cumulative_explained_variance_10": 0.8057,
+      "cumulative_explained_variance_all": 0.9694,
+      "supervised_ablation": {
+        "baseline_logreg": {
+          "fold_aps": [
+            0.05545,
+            0.065911,
+            0.062817
+          ],
+          "mean_ap": 0.061392,
+          "fit_seconds": 1.7279,
+          "predict_seconds": 0.3277,
+          "peak_memory_mb": 10.194
+        },
+        "svd_15_logreg": {
+          "fold_aps": [
+            0.055514,
+            0.073156,
+            0.05992
+          ],
+          "mean_ap": 0.062863,
+          "fit_seconds": 1.9201,
+          "predict_seconds": 0.3267,
+          "peak_memory_mb": 13.368
+        }
+      }
+    },
+    "anomaly_detection": {
+      "input_columns": [
+        "age",
+        "pdays",
+        "previous",
+        "job",
+        "marital",
+        "education",
+        "default",
+        "housing",
+        "loan",
+        "poutcome"
+      ],
+      "y_or_duration_used": false,
+      "contamination_grid": [
+        {
+          "contamination_quantile": 0.01,
+          "score_samples_cutoff": -0.629477,
+          "train_flagged_rate": 0.0101,
+          "calibration_flagged_rate": 0.0842,
+          "policy_val_flagged_rate": 0.1202,
+          "synthetic_corrupt_detection_rate": 0.385
+        },
+        {
+          "contamination_quantile": 0.02,
+          "score_samples_cutoff": -0.61672,
+          "train_flagged_rate": 0.02,
+          "calibration_flagged_rate": 0.1214,
+          "policy_val_flagged_rate": 0.1685,
+          "synthetic_corrupt_detection_rate": 0.385
+        },
+        {
+          "contamination_quantile": 0.05,
+          "score_samples_cutoff": -0.59508,
+          "train_flagged_rate": 0.05,
+          "calibration_flagged_rate": 0.1993,
+          "policy_val_flagged_rate": 0.2685,
+          "synthetic_corrupt_detection_rate": 0.695
+        }
+      ],
+      "chosen_contamination_quantile": 0.02,
+      "chosen_score_samples_cutoff": -0.61672,
+      "artifact_path": "D:\\RankGuard\\artifacts\\v1.0.0\\anomaly_detector.joblib"
+    }
+  }
+}

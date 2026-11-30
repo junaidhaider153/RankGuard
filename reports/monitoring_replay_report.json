@@ -1,0 +1,251 @@
+{
+  "scope": "natural_drift_replay_calibration_and_policy_validation_only",
+  "batch_size": 1000,
+  "batches": [
+    {
+      "batch_id": "natural_replay_b1",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.530574,
+        "previous": 0.0,
+        "pdays": 0.0
+      },
+      "jsd": {
+        "job": 0.025454,
+        "marital": 0.000965,
+        "education": 0.009008,
+        "default": 0.023135,
+        "housing": 0.001349,
+        "loan": 0.000143,
+        "poutcome": 0.074901
+      },
+      "unseen_row_rate": 0.0,
+      "anomaly_rate": 0.119,
+      "mean_probability": 0.100094,
+      "alerts": []
+    },
+    {
+      "batch_id": "natural_replay_b2",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 1.296701,
+        "previous": 0.0,
+        "pdays": 0.0
+      },
+      "jsd": {
+        "job": 0.022981,
+        "marital": 0.001279,
+        "education": 0.010543,
+        "default": 0.028372,
+        "housing": 0.00347,
+        "loan": 0.000761,
+        "poutcome": 0.060308
+      },
+      "unseen_row_rate": 0.0,
+      "anomaly_rate": 0.103,
+      "mean_probability": 0.101524,
+      "alerts": [
+        {
+          "severity": "INVESTIGATE",
+          "rule": "psi_consecutive_batches",
+          "columns": [
+            "age"
+          ],
+          "message": "PSI > 0.2 for 2 consecutive batches on ['age']; auto_retrain_triggered=False."
+        }
+      ]
+    },
+    {
+      "batch_id": "natural_replay_b3",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.243673,
+        "previous": 0.0,
+        "pdays": 0.0
+      },
+      "jsd": {
+        "job": 0.024366,
+        "marital": 0.003252,
+        "education": 0.016767,
+        "default": 0.017272,
+        "housing": 0.004572,
+        "loan": 0.001519,
+        "poutcome": 0.059534
+      },
+      "unseen_row_rate": 0.0,
+      "anomaly_rate": 0.133,
+      "mean_probability": 0.099733,
+      "alerts": [
+        {
+          "severity": "INVESTIGATE",
+          "rule": "psi_consecutive_batches",
+          "columns": [
+            "age"
+          ],
+          "message": "PSI > 0.2 for 2 consecutive batches on ['age']; auto_retrain_triggered=False."
+        }
+      ]
+    },
+    {
+      "batch_id": "natural_replay_b4",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.10503,
+        "previous": 0.0,
+        "pdays": 0.0
+      },
+      "jsd": {
+        "job": 0.016742,
+        "marital": 0.006308,
+        "education": 0.002748,
+        "default": 0.025035,
+        "housing": 0.004814,
+        "loan": 0.000141,
+        "poutcome": 0.076112
+      },
+      "unseen_row_rate": 0.0,
+      "anomaly_rate": 0.125,
+      "mean_probability": 0.104314,
+      "alerts": []
+    },
+    {
+      "batch_id": "natural_replay_b5",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.100984,
+        "previous": 0.0,
+        "pdays": 0.0
+      },
+      "jsd": {
+        "job": 0.016486,
+        "marital": 0.000573,
+        "education": 0.004418,
+        "default": 0.005739,
+        "housing": 0.001755,
+        "loan": 7.2e-05,
+        "poutcome": 0.099786
+      },
+      "unseen_row_rate": 0.0,
+      "anomaly_rate": 0.166,
+      "mean_probability": 0.102225,
+      "alerts": []
+    },
+    {
+      "batch_id": "natural_replay_b6",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.095499,
+        "previous": 0.0,
+        "pdays": 0.0
+      },
+      "jsd": {
+        "job": 0.021766,
+        "marital": 0.003654,
+        "education": 0.007206,
+        "default": 0.029962,
+        "housing": 0.00659,
+        "loan": 0.000397,
+        "poutcome": 0.084294
+      },
+      "unseen_row_rate": 0.0,
+      "anomaly_rate": 0.135,
+      "mean_probability": 0.104082,
+      "alerts": []
+    },
+    {
+      "batch_id": "natural_replay_b7",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.137205,
+        "previous": 0.0,
+        "pdays": 0.0
+      },
+      "jsd": {
+        "job": 0.025289,
+        "marital": 0.000664,
+        "education": 0.012843,
+        "default": 0.003375,
+        "housing": 0.001993,
+        "loan": 0.000207,
+        "poutcome": 0.123992
+      },
+      "unseen_row_rate": 0.0,
+      "anomaly_rate": 0.177,
+      "mean_probability": 0.107558,
+      "alerts": []
+    },
+    {
+      "batch_id": "natural_replay_b8",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.192811,
+        "previous": 0.0,
+        "pdays": 0.0
+      },
+      "jsd": {
+        "job": 0.031612,
+        "marital": 0.002506,
+        "education": 0.011529,
+        "default": 0.004468,
+        "housing": 0.000833,
+        "loan": 1.4e-05,
+        "poutcome": 0.124896
+      },
+      "unseen_row_rate": 0.0,
+      "anomaly_rate": 0.181,
+      "mean_probability": 0.106745,
+      "alerts": []
+    },
+    {
+      "batch_id": "natural_replay_b9",
+      "rows": 238,
+      "valid_rows": 238,
+      "psi": {
+        "age": 0.175581,
+        "previous": 0.0,
+        "pdays": 0.0
+      },
+      "jsd": {
+        "job": 0.023182,
+        "marital": 0.005611,
+        "education": 0.030929,
+        "default": 0.002328,
+        "housing": 0.005566,
+        "loan": 0.00382,
+        "poutcome": 0.136743
+      },
+      "unseen_row_rate": 0.0,
+      "anomaly_rate": 0.231092,
+      "mean_probability": 0.107432,
+      "alerts": []
+    }
+  ],
+  "delayed_labels_matched": 8238,
+  "layer3_delayed_outcomes": {
+    "joined_rows": 8238,
+    "positives": 912,
+    "sufficient_positives": true,
+    "min_positives_required": 200,
+    "prevalence": 0.110706,
+    "average_precision": 0.164596,
+    "brier_score": 0.098578,
+    "lift_at_capacity": 1.447896,
+    "offline_value": 18165.0,
+    "mae_seconds": 180.4428,
+    "alerts": [],
+    "auto_retrain_triggered": false
+  },
+  "formulas": {
+    "PSI": "sum((actual_i - expected_i) * ln(actual_i / expected_i)) with Laplace eps=1e-6",
+    "TVD": "0.5 * sum(|p_i - q_i|) over reference + unknown + __unseen__ buckets (eps=1e-6)",
+    "JSD": "0.5 * KL(P || M) + 0.5 * KL(Q || M), M = 0.5 * (P + Q) (eps=1e-6)"
+  }
+}

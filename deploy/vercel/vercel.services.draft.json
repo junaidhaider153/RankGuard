@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "frontend": { "root": "web/", "framework": "nextjs" },
+    "backend":  { "root": "deploy/vercel/api/", "entrypoint": "main:app" }
+  },
+  "rewrites": [
+    { "source": "/svc/api/:path*", "destination": { "type": "service", "service": "backend" } },
+    { "source": "/(.*)",           "destination": { "type": "service", "service": "frontend" } }
+  ]
+}

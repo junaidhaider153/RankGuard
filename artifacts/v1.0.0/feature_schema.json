@@ -1,0 +1,109 @@
+{
+  "schema_version": "schema_v1.0.0",
+  "feature_set": "set_a",
+  "variant": "A_no_regime",
+  "required_columns": [
+    "age",
+    "pdays",
+    "previous",
+    "job",
+    "marital",
+    "education",
+    "default",
+    "housing",
+    "loan",
+    "poutcome"
+  ],
+  "numeric_columns": [
+    "age",
+    "pdays",
+    "previous"
+  ],
+  "categorical_columns": [
+    "job",
+    "marital",
+    "education",
+    "default",
+    "housing",
+    "loan",
+    "poutcome"
+  ],
+  "optional_regime_columns": [
+    "month",
+    "day_of_week",
+    "contact"
+  ],
+  "forbidden_columns": [
+    "campaign",
+    "duration",
+    "record_id",
+    "y"
+  ],
+  "strict_extra_fields": true,
+  "numeric_bounds": {
+    "age": [
+      17.0,
+      120.0
+    ],
+    "previous": [
+      0.0,
+      100.0
+    ],
+    "pdays": [
+      0.0,
+      999.0
+    ]
+  },
+  "categorical_vocabularies": {
+    "job": [
+      "admin.",
+      "blue-collar",
+      "entrepreneur",
+      "housemaid",
+      "management",
+      "retired",
+      "self-employed",
+      "services",
+      "student",
+      "technician",
+      "unemployed",
+      "unknown"
+    ],
+    "marital": [
+      "divorced",
+      "married",
+      "single",
+      "unknown"
+    ],
+    "education": [
+      "basic.4y",
+      "basic.6y",
+      "basic.9y",
+      "high.school",
+      "illiterate",
+      "professional.course",
+      "university.degree",
+      "unknown"
+    ],
+    "default": [
+      "no",
+      "unknown",
+      "yes"
+    ],
+    "housing": [
+      "no",
+      "unknown",
+      "yes"
+    ],
+    "loan": [
+      "no",
+      "unknown",
+      "yes"
+    ],
+    "poutcome": [
+      "failure",
+      "nonexistent",
+      "success"
+    ]
+  }
+}

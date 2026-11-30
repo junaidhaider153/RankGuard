@@ -1,0 +1,29 @@
+# RankGuard — Frozen Business Decision Policy Contract   (policy schema v1.1)
+policy:
+  version: "policy_v1.0.0"
+  default_rule: "expected_value_capped"   # fixed_threshold | capacity_only | expected_value_capped
+  fixed_threshold_baseline: 0.50
+  capacity_fraction: 0.20
+  reporting_capacities: [0.10, 0.20]
+  unit_economics:
+    value_per_positive: 100.0
+    cost_per_selected_call: 5.0
+  # EV_i = value*p_i - cost > 0  <=>  p_i > cost/value = 0.05 at the defaults. With calibrated probabilities on a
+  # ~10-12% base rate most rows are EXPECTED to clear 0.05, making capacity (not EV) the binding constraint. Verify in Phase 4 and report it.
+  ev_breakeven_probability: 0.05
+  tie_breaker: {column: "record_id", ascending: true}
+  small_batch_rule:
+    formula: "floor(capacity_fraction * valid_count)"
+    expose_zero_selection_warning: true
+  workload:
+    fixed_handling_seconds: 30.0
+    clip_negative_duration_to_zero: true
+    bias_handling: "chosen_on_policy_validation"     # see regression_lab in bank_marketing.yaml
+
+sensitivity_grid:
+  call_costs: [2.0, 5.0, 10.0]
+  capacities: [0.10, 0.20, 0.30]
+
+service_limits:
+  max_batch_rows: 1000
+  capacity_override_range: [0.0, 0.5]

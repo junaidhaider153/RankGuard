@@ -1,0 +1,22 @@
+{
+  "policy_version": "policy_v1.0.0",
+  "default_rule": "expected_value_capped",
+  "capacity_fraction": 0.2,
+  "reporting_capacities": [
+    0.1,
+    0.2
+  ],
+  "positive_value": 100.0,
+  "call_cost": 5.0,
+  "decision_threshold": 0.5,
+  "ev_breakeven_probability": 0.05,
+  "handling_time_seconds": 30.0,
+  "tie_breaker": {
+    "column": "record_id",
+    "ascending": true
+  },
+  "small_batch_rule": {
+    "formula": "floor(capacity_fraction * valid_count)",
+    "expose_zero_selection_warning": true
+  }
+}
