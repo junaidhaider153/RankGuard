@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
 from typing import Any, Literal
 
@@ -458,6 +460,38 @@ def get_repo_root(start: Path | None = None) -> Path:
         if (path / "pyproject.toml").is_file() and (path / "configs").is_dir():
             return path
     return Path(__file__).resolve().parents[2]
+
+
+def get_git_commit_short(
+    root: Path | None = None,
+    *,
+    allow_no_git: bool | None = None,
+) -> str:
+    """Return short Git HEAD hash, failing loudly unless `RANKGUARD_ALLOW_NO_GIT=1`."""
+    resolved = root or get_repo_root()
+    allow_fallback = (
+        os.environ.get("RANKGUARD_ALLOW_NO_GIT") == "1" if allow_no_git is None else allow_no_git
+    )
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=resolved,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+        err_msg = proc.stderr.strip() or f"git rev-parse exited with code {proc.returncode}"
+    except OSError as exc:
+        err_msg = str(exc)
+
+    if allow_fallback:
+        return "uninitialized"
+    raise RuntimeError(
+        f"Git commit provenance unavailable in '{resolved}': {err_msg}. "
+        "Initialize git and commit, or set RANKGUARD_ALLOW_NO_GIT=1 only for non-git sandboxes."
+    )
 
 
 def _load_yaml_dict(path: Path) -> dict[str, object]:

@@ -27,6 +27,18 @@ jobs:
       - name: Repo consistency (configs vs docs, pins, notebooks)
         run: python scripts/check_consistency.py
 
+      - name: Verify committed experiments.csv git_commit provenance (S-01)
+        run: |
+          python -c "
+          import csv
+          from pathlib import Path
+          p = Path('reports/experiments.csv')
+          if p.is_file():
+              with p.open(encoding='utf-8', newline='') as f:
+                  bad = [r['run_id'] for r in csv.DictReader(f) if not (r.get('git_commit') or '').strip() or r.get('git_commit') == 'uninitialized']
+              assert not bad, f'Found uninitialized git_commit rows: {bad[:5]}'
+          "
+
       - name: Lint & format check (ruff)
         run: |
           ruff check src tests

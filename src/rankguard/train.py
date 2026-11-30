@@ -28,7 +28,12 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.tree import DecisionTreeClassifier
 
-from rankguard.config import BankMarketingConfig, get_repo_root, load_bank_marketing_config
+from rankguard.config import (
+    BankMarketingConfig,
+    get_git_commit_short,
+    get_repo_root,
+    load_bank_marketing_config,
+)
 from rankguard.evaluate import (
     average_precision,
     binary_target,
@@ -150,24 +155,6 @@ def _load_completed_runs(csv_path: Path) -> dict[str, dict[str, str]]:
             if row.get("status") == "completed" and row.get("run_id"):
                 completed[row["run_id"]] = row
     return completed
-
-
-def _git_commit_short(root: Path) -> str:
-    import subprocess
-
-    try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            return proc.stdout.strip()
-    except OSError:
-        pass
-    return "uninitialized"
 
 
 def _fit_with_timeout(
@@ -323,7 +310,7 @@ def run_forward_fold_experiment(
     spread_ap = float(np.std(fold_aps)) if fold_aps else None
     row_dict: dict[str, Any] = {
         "run_id": run_id,
-        "git_commit": _git_commit_short(root),
+        "git_commit": get_git_commit_short(root),
         "dataset_hash": cfg.dataset.expected_sha256,
         "split_version": cfg.splits.version,
         "feature_set": spec.feature_set,

@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import subprocess
 import time
 import tracemalloc
 from collections.abc import Sequence
@@ -24,7 +23,12 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 
-from rankguard.config import BankMarketingConfig, get_repo_root, load_bank_marketing_config
+from rankguard.config import (
+    BankMarketingConfig,
+    get_git_commit_short,
+    get_repo_root,
+    load_bank_marketing_config,
+)
 from rankguard.validation import (
     FeatureContractError,
     assert_no_final_test_rows,
@@ -655,22 +659,6 @@ def inspect_cross_field_warnings(df: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-def _git_commit_short(root: Path) -> str:
-    try:
-        proc = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            return proc.stdout.strip()
-    except OSError:
-        pass
-    return "uninitialized"
-
-
 def _compute_run_id(parts: dict[str, Any]) -> str:
     encoded = json.dumps(parts, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()[:12]
@@ -744,7 +732,7 @@ def _evaluate_forward_folds(
 
     return {
         "run_id": run_id,
-        "git_commit": _git_commit_short(get_repo_root()),
+        "git_commit": get_git_commit_short(get_repo_root()),
         "dataset_hash": cfg.dataset.expected_sha256,
         "split_version": cfg.splits.version,
         "feature_set": feature_set_label,

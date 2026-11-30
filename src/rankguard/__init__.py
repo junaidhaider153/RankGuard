@@ -13,6 +13,7 @@ from rankguard.chaos import run_all_chaos_drills
 from rankguard.config import (
     BankMarketingConfig,
     PolicyConfig,
+    get_git_commit_short,
     load_bank_marketing_config,
     load_configs,
     load_policy_config,
@@ -192,6 +193,7 @@ __all__ = [
     "fit_calibrator_on_cal_only",
     "generate_data_quality_report",
     "generate_phase2_charts",
+    "get_git_commit_short",
     "get_set_a_columns",
     "get_set_b_columns",
     "get_telemetry_store",

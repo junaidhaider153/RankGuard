@@ -77,5 +77,16 @@ for f in ("docs/TRD.md", "docs/PRD.md", "docs/SRS.md", "docs/DATASET_ANALYSIS.md
 adrs = [int(x) for x in re.findall(r"^## ADR-(\d+)", read("docs/decision_log.md"), re.M)]
 if adrs != list(range(1, len(adrs) + 1)): err(f"ADR numbering not contiguous: {adrs}")
 
+# ---- 7. Committed experiments.csv must have no 'uninitialized' git_commit rows (S-01)
+exp_csv = ROOT / "reports" / "experiments.csv"
+if exp_csv.is_file():
+    import csv as _csv
+    with exp_csv.open("r", encoding="utf-8", newline="") as _f:
+        for idx, row in enumerate(_csv.DictReader(_f), start=2):
+            gc = (row.get("git_commit") or "").strip()
+            if not gc or gc == "uninitialized":
+                err(f"reports/experiments.csv line {idx} has invalid git_commit={gc!r}")
+                break
+
 print("\n".join(f"DRIFT: {e}" for e in errors) if errors else "consistency OK")
 sys.exit(1 if errors else 0)

@@ -21,6 +21,7 @@ from sklearn.inspection import permutation_importance
 from rankguard.config import (
     BankMarketingConfig,
     PolicyConfig,
+    get_git_commit_short,
     get_repo_root,
     load_bank_marketing_config,
     load_configs,
@@ -498,6 +499,7 @@ def run_dev_error_analysis(
 
     payload: dict[str, Any] = {
         "scope": "development_policy_validation_[28831,32950)_only",
+        "git_commit": get_git_commit_short(get_repo_root()),
         "bundle_version": manager.active_version,
         "summary_metrics": classification_metrics(y_true, probs),
         "policy_metrics": evaluate_policy_metrics(
@@ -875,6 +877,7 @@ def evaluate_frozen_final_test(
     payload: dict[str, Any] = {
         "scope": "sealed_final_test_[32950,41188)_single_evaluation",
         "evaluated_utc": datetime.now(UTC).isoformat(),
+        "git_commit": get_git_commit_short(root),
         "bundle_version": manager.active_version,
         "freeze_manifest_sha256": freeze_manifest.get("freeze_manifest_sha256"),
         "release_gates_sha256": freeze_manifest.get("release_gates_sha256"),
