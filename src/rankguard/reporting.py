@@ -758,6 +758,8 @@ def evaluate_frozen_final_test(
         config,
         freeze_manifest_path=f_path,
         allow_final_test=allow_final_test,
+        access_log_path=a_path,
+        record_access=False,
     )
     access_log = _record_final_test_access(
         a_path,

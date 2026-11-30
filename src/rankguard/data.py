@@ -6,6 +6,7 @@ import hashlib
 import importlib.metadata
 import io
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -26,6 +27,7 @@ from rankguard.validation import (
     DEFAULT_SPLIT_MANIFEST_PATH,
     DataContractError,
     FinalTestLockError,
+    FrozenError,
     assert_no_final_test_rows,
     validate_freeze_for_final_test,
     validate_raw_columns,
@@ -34,6 +36,9 @@ from rankguard.validation import (
 )
 
 DEFAULT_DATA_MANIFEST_PATH = Path("data/manifests/data_manifest.json")
+DEFAULT_FINAL_TEST_ACCESS_LOG_PATH = Path("reports/final_test_access_log.json")
+DEFAULT_FINAL_TEST_CONSUMED_RECEIPT_PATH = Path("data/manifests/.final_test_consumed.json")
+DEFAULT_FINAL_METRICS_PATH = Path("reports/final_metrics.json")
 
 _MANIFEST_PACKAGES: tuple[str, ...] = (
     "numpy",
@@ -264,12 +269,24 @@ def acquire_dataset(
     data_manifest_path: Path | None = None,
     split_manifest_path: Path | None = None,
     force_download: bool = False,
+    allow_invalidate_freeze: bool = False,
     base_backoff_seconds: float = 1.0,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> AcquisitionResult:
     """Acquire (download or manual fallback), verify, manifest, and seal the dataset."""
     config = cfg or load_bank_marketing_config()
     repo_root = root or get_repo_root()
+
+    artifacts_dir = repo_root / "artifacts"
+    if not allow_invalidate_freeze and artifacts_dir.is_dir():
+        existing_freezes = sorted(artifacts_dir.glob("*/freeze_manifest.json"))
+        if existing_freezes:
+            raise FrozenError(
+                f"Dataset acquisition refused after model freeze ({existing_freezes[0]} exists). "
+                "Re-acquiring overwrites split_manifest.json and sealed partitions; pass "
+                "allow_invalidate_freeze=True (--i-understand-this-invalidates-the-freeze) "
+                "only when starting a new holdout."
+            )
 
     csv_target = raw_csv_path or (repo_root / config.dataset.raw_local_path)
     manifest_target = data_manifest_path or (repo_root / DEFAULT_DATA_MANIFEST_PATH)
@@ -378,22 +395,109 @@ def load_final_test(
     freeze_manifest_path: Path | None = None,
     sealed_path: Path | None = None,
     allow_final_test: bool = False,
+    access_log_path: Path | None = None,
+    consumed_receipt_path: Path | None = None,
+    final_metrics_path: Path | None = None,
+    record_access: bool = True,
 ) -> pd.DataFrame:
-    """Load the sealed final-test block `[32950, 41188)` only after freeze sign-off."""
+    """Load sealed `[32950, 41188)` once strictly after freeze sign-off (S-02 / GOV-002)."""
     config = cfg or load_bank_marketing_config()
     repo_root = get_repo_root()
     freeze_path = freeze_manifest_path or (repo_root / DEFAULT_FREEZE_MANIFEST_PATH)
-    validate_freeze_for_final_test(freeze_path, allow_final_test=allow_final_test)
+    freeze_manifest = validate_freeze_for_final_test(freeze_path, allow_final_test=allow_final_test)
 
-    resolved_sealed = sealed_path or (repo_root / config.dataset.sealed_test_path)
+    if sealed_path is not None:
+        resolved_sealed = sealed_path
+    elif os.environ.get("RANKGUARD_SEALED_TEST_PATH"):
+        resolved_sealed = Path(os.environ["RANKGUARD_SEALED_TEST_PATH"])
+    else:
+        resolved_sealed = repo_root / config.dataset.sealed_test_path
+
+    log_p = access_log_path or (
+        (sealed_path.parent / "final_test_access_log.json")
+        if sealed_path is not None
+        else (repo_root / DEFAULT_FINAL_TEST_ACCESS_LOG_PATH)
+    )
+    receipt_p = consumed_receipt_path or (
+        (sealed_path.parent / ".final_test_consumed.json")
+        if sealed_path is not None
+        else (repo_root / DEFAULT_FINAL_TEST_CONSUMED_RECEIPT_PATH)
+    )
+    metrics_p = final_metrics_path or (
+        (sealed_path.parent / "final_metrics.json")
+        if sealed_path is not None
+        else (repo_root / DEFAULT_FINAL_METRICS_PATH)
+    )
+
+    if log_p.is_file():
+        try:
+            prev_log = json.loads(log_p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            prev_log = {"access_count": 1}
+        if int(prev_log.get("access_count", 0)) >= 1:
+            raise FinalTestLockError(
+                f"Final test access denied: already loaded ({log_p}); "
+                "single-touch discipline forbids a second read."
+            )
+    if receipt_p.is_file():
+        raise FinalTestLockError(
+            f"Final test access denied: consumed lock receipt exists at {receipt_p} "
+            "(even if access log was removed)."
+        )
+    if metrics_p.is_file():
+        raise FinalTestLockError(
+            f"Final test access denied: evaluation metrics already exist at {metrics_p}."
+        )
+
     if not resolved_sealed.is_file():
         raise DataContractError(
             f"Sealed final-test parquet not found at {resolved_sealed}. "
-            "Run `rankguard acquire` first."
+            "Set RANKGUARD_SEALED_TEST_PATH to the relocated sealed file after freeze sign-off."
         )
     df = pd.read_parquet(resolved_sealed, engine="pyarrow")
     start, end = config.splits.partitions.final_test
     validate_record_id_order(df[config.dataset.metadata_id_column], expected_start=start)
     if len(df) != end - start:
         raise DataContractError(f"Final test row mismatch: expected {end - start}, got {len(df)}.")
+
+    if record_access:
+        now = datetime.now(UTC).isoformat()
+        fm_sha = str(freeze_manifest.get("freeze_manifest_sha256", ""))
+        receipt_p.parent.mkdir(parents=True, exist_ok=True)
+        receipt_p.write_text(
+            json.dumps(
+                {
+                    "consumed_utc": now,
+                    "freeze_manifest_sha256": fm_sha,
+                    "rows_loaded": len(df),
+                    "sealed_path": str(resolved_sealed.name),
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        log_p.parent.mkdir(parents=True, exist_ok=True)
+        log_p.write_text(
+            json.dumps(
+                {
+                    "first_access_utc": now,
+                    "access_count": 1,
+                    "status": "started",
+                    "events": [
+                        {
+                            "access_number": 1,
+                            "timestamp_utc": now,
+                            "freeze_manifest_sha256": fm_sha,
+                            "rows_loaded": len(df),
+                            "purpose": "load_final_test",
+                        }
+                    ],
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
     return df

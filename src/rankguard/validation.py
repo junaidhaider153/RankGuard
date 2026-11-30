@@ -66,6 +66,10 @@ class FinalTestLockError(RuntimeError):
     """Raised whenever code attempts to access the sealed final test before freeze sign-off."""
 
 
+class FrozenError(FinalTestLockError):
+    """Raised when an operation attempts to modify splits, raw data, or bundles after freeze."""
+
+
 class SplitContractError(ValueError):
     """Raised when temporal split invariants or manifest hashes fail verification."""
 

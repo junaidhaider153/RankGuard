@@ -18,7 +18,7 @@ from rankguard.data import acquire_dataset, load_dev_data
 from rankguard.monitor import monitor_batch
 from rankguard.predict import BundleManager
 from rankguard.storage import get_telemetry_store
-from rankguard.validation import DataContractError, SplitContractError
+from rankguard.validation import DataContractError, FrozenError, SplitContractError
 
 app = typer.Typer(
     name="rankguard",
@@ -74,6 +74,13 @@ def acquire(
             help="Force re-download from UCI even if the local CSV already exists.",
         ),
     ] = False,
+    i_understand_invalidates_freeze: Annotated[
+        bool,
+        typer.Option(
+            "--i-understand-this-invalidates-the-freeze",
+            help="Explicitly allow re-acquisition even after a model freeze exists.",
+        ),
+    ] = False,
 ) -> None:
     """Acquire, SHA-256 verify, manifest, and seal the UCI Bank Marketing dataset."""
     root = get_repo_root()
@@ -84,8 +91,9 @@ def acquire(
             root=root,
             raw_csv_path=csv_path,
             force_download=force_download,
+            allow_invalidate_freeze=i_understand_invalidates_freeze,
         )
-    except (DataContractError, SplitContractError) as exc:
+    except (DataContractError, SplitContractError, FrozenError) as exc:
         typer.secho(f"ERROR: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
 

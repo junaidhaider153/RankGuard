@@ -29,6 +29,7 @@ from rankguard.validation import (
     RAW_EXPECTED_COLUMNS,
     DataContractError,
     FeatureContractError,
+    FrozenError,
     get_set_a_columns,
     get_set_b_columns,
     validate_no_forbidden_columns,
@@ -203,3 +204,13 @@ def test_cli_handover_builds_archive() -> None:
     assert result.exit_code == 0, result.output
     assert "handover" in result.output.lower()
     assert (get_repo_root() / "handover" / "rankguard-handover.zip").is_file()
+
+
+def test_acquire_refuses_after_freeze(tmp_path: Path) -> None:
+    cfg = load_bank_marketing_config()
+    freeze_dir = tmp_path / "artifacts" / "v1.0.0"
+    freeze_dir.mkdir(parents=True)
+    (freeze_dir / "freeze_manifest.json").write_text("{}", encoding="utf-8")
+
+    with pytest.raises(FrozenError, match="after model freeze"):
+        acquire_dataset(cfg, root=tmp_path)
