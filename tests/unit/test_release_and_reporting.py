@@ -386,6 +386,20 @@ def test_two_phase_access_log_recovery_and_completed_lock(tmp_path: Path) -> Non
     acc_log = tmp_path / "final_test_access_log.json"
     receipt = tmp_path / ".final_test_consumed.json"
     out_metrics = tmp_path / "final_metrics.json"
+    fm_v101 = json.loads(
+        (bundles_root / "v1.0.1" / "freeze_manifest.json").read_text(encoding="utf-8")
+    )
+    auth_p = tmp_path / "final_test_authorization.json"
+    write_json_lf(
+        auth_p,
+        {
+            "authorized": True,
+            "freeze_version": fm_v101["freeze_version"],
+            "freeze_manifest_sha256": fm_v101["freeze_manifest_sha256"],
+            "approved_by": "test_lead",
+            "approved_utc": "2026-12-07T00:00:00+00:00",
+        },
+    )
 
     # Simulate mid-run crash: status="started" present, but no metrics emitted
     write_json_lf(
@@ -403,6 +417,7 @@ def test_two_phase_access_log_recovery_and_completed_lock(tmp_path: Path) -> Non
             cfg,
             split="final_test",
             allow_final_test=True,
+            authorization_path=auth_p,
             output_path=out_metrics,
             access_log_path=acc_log,
             consumed_receipt_path=receipt,
@@ -415,6 +430,7 @@ def test_two_phase_access_log_recovery_and_completed_lock(tmp_path: Path) -> Non
         cfg,
         split="final_test",
         allow_final_test=True,
+        authorization_path=auth_p,
         output_path=out_metrics,
         access_log_path=acc_log,
         consumed_receipt_path=receipt,
@@ -433,6 +449,7 @@ def test_two_phase_access_log_recovery_and_completed_lock(tmp_path: Path) -> Non
             cfg,
             split="final_test",
             allow_final_test=True,
+            authorization_path=auth_p,
             output_path=out_metrics,
             access_log_path=acc_log,
             consumed_receipt_path=receipt,
@@ -449,6 +466,7 @@ def test_two_phase_access_log_recovery_and_completed_lock(tmp_path: Path) -> Non
             cfg,
             split="final_test",
             allow_final_test=True,
+            authorization_path=auth_p,
             output_path=out_metrics,
             access_log_path=acc_log,
             consumed_receipt_path=receipt,
@@ -561,7 +579,18 @@ def test_evaluate_frozen_split_and_release_fast_synthetic(tmp_path: Path) -> Non
     assert rehearsal["record_id_aligned"] is True
     assert rehearsal["rejected_count"] == 0
 
-    # 2. Final test single evaluation & release decision
+    # 2. Final test single evaluation & release decision (requires signed authorization)
+    auth_syn = tmp_path / "syn_auth.json"
+    write_json_lf(
+        auth_syn,
+        {
+            "authorized": True,
+            "freeze_version": fm["freeze_version"],
+            "freeze_manifest_sha256": fm["freeze_manifest_sha256"],
+            "approved_by": "test_lead",
+            "approved_utc": "2026-12-07T00:00:00+00:00",
+        },
+    )
     final_m = evaluate_frozen_split(
         mock,
         small_cfg,
@@ -570,6 +599,7 @@ def test_evaluate_frozen_split_and_release_fast_synthetic(tmp_path: Path) -> Non
         dev_path=dev_p,
         sealed_path=sealed_p,
         freeze_manifest_path=fm_p,
+        authorization_path=auth_syn,
         scorecard_path=sc_p,
         output_path=tmp_path / "final_metrics.json",
         access_log_path=tmp_path / "access.json",

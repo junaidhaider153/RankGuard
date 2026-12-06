@@ -29,6 +29,7 @@ from rankguard.config import (
     write_json_lf,
 )
 from rankguard.validation import (
+    DEFAULT_FINAL_TEST_AUTHORIZATION_PATH,
     DEFAULT_FREEZE_MANIFEST_PATH,
     DEFAULT_SPLIT_MANIFEST_PATH,
     DataContractError,
@@ -36,6 +37,7 @@ from rankguard.validation import (
     FrozenError,
     SplitContractError,
     assert_no_final_test_rows,
+    validate_final_test_authorization,
     validate_freeze_for_final_test,
     validate_raw_columns,
     validate_record_id_order,
@@ -486,17 +488,20 @@ def load_final_test(
     freeze_manifest_path: Path | None = None,
     sealed_path: Path | None = None,
     allow_final_test: bool = False,
+    authorization_path: Path | None = None,
     access_log_path: Path | None = None,
     consumed_receipt_path: Path | None = None,
     final_metrics_path: Path | None = None,
     record_access: bool = True,
     human_approved_retry_reason: str | None = None,
 ) -> pd.DataFrame:
-    """Load sealed `[32950, 41188)` once strictly after freeze sign-off (S-02 / GOV-002)."""
+    """Load sealed `[32950, 41188)` once strictly after signed authorization (P1-5 / GOV-002)."""
     config = cfg or load_bank_marketing_config()
     repo_root = get_repo_root()
     freeze_path = freeze_manifest_path or (repo_root / DEFAULT_FREEZE_MANIFEST_PATH)
     freeze_manifest = validate_freeze_for_final_test(freeze_path, allow_final_test=allow_final_test)
+    auth_p = authorization_path or (repo_root / DEFAULT_FINAL_TEST_AUTHORIZATION_PATH)
+    validate_final_test_authorization(auth_p, freeze_manifest)
 
     if sealed_path is not None:
         resolved_sealed = sealed_path
@@ -504,6 +509,12 @@ def load_final_test(
         resolved_sealed = Path(os.environ["RANKGUARD_SEALED_TEST_PATH"])
     else:
         resolved_sealed = repo_root / config.dataset.sealed_test_path
+
+    if resolved_sealed.resolve().is_relative_to(repo_root.resolve()):
+        raise FinalTestLockError(
+            f"Final test access denied: sealed file {resolved_sealed} resides inside agent "
+            f"workspace ({repo_root}). Move outside the repo and set RANKGUARD_SEALED_TEST_PATH."
+        )
 
     log_p = access_log_path or (
         (sealed_path.parent / "final_test_access_log.json")
@@ -515,6 +526,7 @@ def load_final_test(
         if sealed_path is not None
         else (repo_root / DEFAULT_FINAL_TEST_CONSUMED_RECEIPT_PATH)
     )
+    ext_receipt_p = resolved_sealed.parent / f".{resolved_sealed.stem}.consumed.json"
     metrics_p = final_metrics_path or (
         (sealed_path.parent / "final_metrics.json")
         if sealed_path is not None
@@ -542,9 +554,10 @@ def load_final_test(
                     f"Final test access denied: already loaded ({log_p}); "
                     "single-touch discipline forbids a second read."
                 )
-    if receipt_p.is_file() and not in_started_recovery:
+    if (receipt_p.is_file() or ext_receipt_p.is_file()) and not in_started_recovery:
+        existing_lock = receipt_p if receipt_p.is_file() else ext_receipt_p
         raise FinalTestLockError(
-            f"Final test access denied: consumed lock receipt exists at {receipt_p} "
+            f"Final test access denied: consumed lock receipt exists at {existing_lock} "
             "(even if access log was removed)."
         )
 
@@ -562,15 +575,15 @@ def load_final_test(
     if record_access:
         now = datetime.now(UTC).isoformat()
         fm_sha = str(freeze_manifest.get("freeze_manifest_sha256", ""))
-        write_json_lf(
-            receipt_p,
-            {
-                "consumed_utc": now,
-                "freeze_manifest_sha256": fm_sha,
-                "rows_loaded": len(df),
-                "sealed_path": str(resolved_sealed.name),
-            },
-        )
+        receipt_payload = {
+            "consumed_utc": now,
+            "freeze_manifest_sha256": fm_sha,
+            "rows_loaded": len(df),
+            "sealed_path": str(resolved_sealed.name),
+        }
+        write_json_lf(receipt_p, receipt_payload)
+        if ext_receipt_p != receipt_p:
+            write_json_lf(ext_receipt_p, receipt_payload)
         write_json_lf(
             log_p,
             {

@@ -8,6 +8,7 @@ import importlib.metadata
 import io
 import json
 import math
+import os
 import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -65,9 +66,11 @@ from rankguard.regression import (
     compute_regression_metrics,
 )
 from rankguard.validation import (
+    DEFAULT_FINAL_TEST_AUTHORIZATION_PATH,
     DEFAULT_SPLIT_MANIFEST_PATH,
     FinalTestLockError,
     assert_no_final_test_rows,
+    validate_final_test_authorization,
     validate_freeze_for_final_test,
 )
 
@@ -1035,6 +1038,7 @@ def _write_two_phase_access_log(
     n_rows: int,
     purpose: str,
     human_approved_retry_reason: str | None = None,
+    external_receipt_path: Path | None = None,
 ) -> dict[str, Any]:
     now = datetime.now(UTC).isoformat()
     existing: dict[str, Any]
@@ -1062,15 +1066,15 @@ def _write_two_phase_access_log(
         if human_approved_retry_reason:
             ev["human_approved_retry_reason"] = human_approved_retry_reason
         existing["events"].append(ev)
-        write_json_lf(
-            receipt_path,
-            {
-                "consumed_utc": now,
-                "status": "started",
-                "freeze_manifest_sha256": freeze_manifest_sha256,
-                "rows_loaded": int(n_rows),
-            },
-        )
+        receipt_body: dict[str, Any] = {
+            "consumed_utc": now,
+            "status": "started",
+            "freeze_manifest_sha256": freeze_manifest_sha256,
+            "rows_loaded": int(n_rows),
+        }
+        write_json_lf(receipt_path, receipt_body)
+        if external_receipt_path is not None and external_receipt_path != receipt_path:
+            write_json_lf(external_receipt_path, receipt_body)
     else:
         existing["status"] = "completed"
         existing["completed_utc"] = now
@@ -1084,16 +1088,16 @@ def _write_two_phase_access_log(
                 "purpose": purpose,
             }
         )
-        write_json_lf(
-            receipt_path,
-            {
-                "consumed_utc": existing["first_access_utc"],
-                "completed_utc": now,
-                "status": "completed",
-                "freeze_manifest_sha256": freeze_manifest_sha256,
-                "rows_loaded": int(n_rows),
-            },
-        )
+        completed_body: dict[str, Any] = {
+            "consumed_utc": existing["first_access_utc"],
+            "completed_utc": now,
+            "status": "completed",
+            "freeze_manifest_sha256": freeze_manifest_sha256,
+            "rows_loaded": int(n_rows),
+        }
+        write_json_lf(receipt_path, completed_body)
+        if external_receipt_path is not None and external_receipt_path != receipt_path:
+            write_json_lf(external_receipt_path, completed_body)
     write_json_lf(access_log_path, existing)
     return existing
 
@@ -1105,6 +1109,7 @@ def evaluate_frozen_split(
     split: Literal["policy_validation", "final_test"] = "policy_validation",
     allow_final_test: bool = False,
     freeze_manifest_path: Path | None = None,
+    authorization_path: Path | None = None,
     output_path: Path | None = None,
     access_log_path: Path | None = None,
     consumed_receipt_path: Path | None = None,
@@ -1135,6 +1140,9 @@ def evaluate_frozen_split(
             f"Bundle '{freeze_manifest.get('freeze_version')}' is marked 'drill_only' "
             "and is blocked from frozen evaluation."
         )
+    auth_p = authorization_path or (root / DEFAULT_FINAL_TEST_AUTHORIZATION_PATH)
+    if split == "final_test":
+        validate_final_test_authorization(auth_p, freeze_manifest)
 
     for fname, expected_sha in freeze_manifest["artifacts"].items():
         fpath = b_dir / fname
@@ -1167,7 +1175,20 @@ def evaluate_frozen_split(
     p0, p1 = config.splits.partitions.policy_validation
     dev_probe_df = dev_df.iloc[p0 : min(p0 + 10, p1)].copy()
 
+    ext_r_path: Path | None = None
     if split == "final_test":
+        resolved_sealed_for_lock = (
+            sealed_path
+            if sealed_path is not None
+            else (
+                Path(os.environ["RANKGUARD_SEALED_TEST_PATH"])
+                if os.environ.get("RANKGUARD_SEALED_TEST_PATH")
+                else root / config.dataset.sealed_test_path
+            )
+        )
+        ext_r_path = (
+            resolved_sealed_for_lock.parent / f".{resolved_sealed_for_lock.stem}.consumed.json"
+        )
         if target.is_file():
             raise FinalTestLockError(
                 f"Final test already completed ({target} exists); single-touch lock enforced."
@@ -1184,9 +1205,10 @@ def evaluate_frozen_split(
                     "Final test access log has incomplete 'started' state; "
                     "pass logged human_approved_retry_reason after verifying no metrics exist."
                 )
-        elif r_path.is_file():
+        elif r_path.is_file() or (ext_r_path is not None and ext_r_path.is_file()):
+            existing_r = r_path if r_path.is_file() else ext_r_path
             raise FinalTestLockError(
-                f"Consumed receipt exists at {r_path} while access log is absent."
+                f"Consumed receipt exists at {existing_r} while access log is absent."
             )
 
         eval_df = load_final_test(
@@ -1194,6 +1216,7 @@ def evaluate_frozen_split(
             freeze_manifest_path=f_path,
             sealed_path=sealed_path,
             allow_final_test=allow_final_test,
+            authorization_path=auth_p,
             access_log_path=a_path,
             consumed_receipt_path=r_path,
             final_metrics_path=target,
@@ -1258,6 +1281,7 @@ def evaluate_frozen_split(
             n_rows=len(eval_df),
             purpose=eval_purpose,
             human_approved_retry_reason=human_approved_retry_reason,
+            external_receipt_path=ext_r_path,
         )
 
     y_true = binary_target(
@@ -1470,6 +1494,7 @@ def evaluate_frozen_split(
             freeze_manifest_sha256=fm_sha,
             n_rows=len(eval_df),
             purpose=eval_purpose,
+            external_receipt_path=ext_r_path,
         )
     return payload
 
@@ -1480,6 +1505,7 @@ def evaluate_frozen_final_test(
     *,
     allow_final_test: bool = False,
     freeze_manifest_path: Path | None = None,
+    authorization_path: Path | None = None,
     output_path: Path | None = None,
     access_log_path: Path | None = None,
     consumed_receipt_path: Path | None = None,
@@ -1493,6 +1519,7 @@ def evaluate_frozen_final_test(
         split="final_test",
         allow_final_test=allow_final_test,
         freeze_manifest_path=freeze_manifest_path,
+        authorization_path=authorization_path,
         output_path=output_path,
         access_log_path=access_log_path,
         consumed_receipt_path=consumed_receipt_path,

@@ -7,6 +7,7 @@ import json
 import math
 import numbers
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -22,6 +23,7 @@ from rankguard.config import (
 
 DEFAULT_SPLIT_MANIFEST_PATH = Path("data/manifests/split_manifest.json")
 DEFAULT_FREEZE_MANIFEST_PATH = DEFAULT_ACTIVE_ARTIFACTS_DIR / "freeze_manifest.json"
+DEFAULT_FINAL_TEST_AUTHORIZATION_PATH = Path("configs/final_test_authorization.json")
 MAX_RECORD_ID = 2**63 - 1
 MAX_CATEGORICAL_LENGTH = 64
 
@@ -352,6 +354,60 @@ def validate_freeze_for_final_test(
             f"Freeze manifest at {freeze_manifest_path} is incomplete; missing {missing}."
         )
     return manifest
+
+
+def validate_final_test_authorization(
+    authorization_path: Path,
+    freeze_manifest: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Require committed human-lead authorization matching freeze SHA before final-test access."""
+    if not authorization_path.is_file():
+        raise FinalTestLockError(
+            f"Final test authorization missing at {authorization_path}; a signed "
+            "final_test_authorization.json matching freeze_manifest_sha256 is required."
+        )
+    try:
+        auth = json.loads(authorization_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise FinalTestLockError(
+            f"Invalid final test authorization JSON at {authorization_path}: {exc}"
+        ) from exc
+    if not isinstance(auth, dict):
+        raise FinalTestLockError("Final test authorization must be a JSON object.")
+    if auth.get("authorized") is not True:
+        raise FinalTestLockError("Final test authorization has authorized != true.")
+
+    expected_sha = str(freeze_manifest.get("freeze_manifest_sha256") or "").strip()
+    auth_sha = str(auth.get("freeze_manifest_sha256") or "").strip()
+    if not expected_sha or auth_sha != expected_sha:
+        raise FinalTestLockError(
+            f"Final test authorization freeze_manifest_sha256 mismatch "
+            f"(auth={auth_sha!r} != freeze={expected_sha!r})."
+        )
+
+    freeze_ver = str(freeze_manifest.get("freeze_version") or "").strip()
+    auth_ver = str(auth.get("freeze_version") or "").strip()
+    if freeze_ver and auth_ver != freeze_ver:
+        raise FinalTestLockError(
+            f"Final test authorization freeze_version mismatch "
+            f"(auth={auth_ver!r} != freeze={freeze_ver!r})."
+        )
+
+    approved_by = str(auth.get("approved_by") or "").strip()
+    if not approved_by:
+        raise FinalTestLockError("Final test authorization missing non-empty 'approved_by'.")
+
+    approved_utc = str(auth.get("approved_utc") or "").strip()
+    if not approved_utc:
+        raise FinalTestLockError("Final test authorization missing 'approved_utc' UTC timestamp.")
+    try:
+        datetime.fromisoformat(approved_utc.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise FinalTestLockError(
+            f"Final test authorization has invalid ISO 'approved_utc'={approved_utc!r}."
+        ) from exc
+
+    return auth
 
 
 def _is_missing_scalar(val: Any) -> bool:
