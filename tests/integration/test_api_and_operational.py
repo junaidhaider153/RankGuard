@@ -459,7 +459,7 @@ def test_external_trust_root_rejects_consistent_sibling_manifest_tamper(
 def test_fresh_create_app_defaults_to_active_bundle(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P0-2: Fresh API service with empty telemetry store serves ACTIVE_BUNDLE (v1.0.1)."""
+    """P0-2: Fresh API service with empty telemetry store serves ACTIVE_BUNDLE."""
     from rankguard.config import ACTIVE_BUNDLE
 
     monkeypatch.setenv("STORAGE_BACKEND", "local")
@@ -470,7 +470,7 @@ def test_fresh_create_app_defaults_to_active_bundle(
     assert resp.status_code == 200
     payload = resp.json()
     assert payload["status"] == "ready"
-    assert payload["model_version"] == ACTIVE_BUNDLE == "v1.0.1"
+    assert payload["model_version"] == ACTIVE_BUNDLE == "v1.0.2"
 
 
 @pytest.mark.req("SVC-001", "NFR-004")

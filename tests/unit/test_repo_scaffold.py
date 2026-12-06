@@ -260,7 +260,7 @@ def test_s17_repo_hygiene_paths_single_default_and_clean_source_package(tmp_path
 
 @pytest.mark.req("GOV-004", "SVC-001", "SVC-011")
 def test_p02_all_module_defaults_match_active_bundle() -> None:
-    """P0-2: Zero stale v1.0.0 defaults; every default derives from ACTIVE_BUNDLE (v1.0.1)."""
+    """P0-2: Zero stale v1.0.0 defaults; every default derives from ACTIVE_BUNDLE."""
     import inspect
     import json
 
@@ -280,7 +280,7 @@ def test_p02_all_module_defaults_match_active_bundle() -> None:
         (ROOT / "configs" / "trusted_bundles.json").read_text(encoding="utf-8")
     )
     expected_dir = Path("artifacts") / ACTIVE_BUNDLE
-    assert ACTIVE_BUNDLE == trusted_raw["active_bundle"] == "v1.0.1"
+    assert ACTIVE_BUNDLE == trusted_raw["active_bundle"] == "v1.0.2"
     assert expected_dir == DEFAULT_ACTIVE_ARTIFACTS_DIR
     assert expected_dir / "freeze_manifest.json" == validation.DEFAULT_FREEZE_MANIFEST_PATH
     assert calibrate.DEFAULT_ARTIFACTS_DIR == DEFAULT_ACTIVE_ARTIFACTS_DIR

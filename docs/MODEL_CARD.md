@@ -1,6 +1,6 @@
-# RankGuard Model Card — Campaign Intelligence (`v1.0.1`)
+# RankGuard Model Card — Campaign Intelligence (`v1.0.2`)
 
-> **Governance Standard:** SRS `GOV-005` | **Candidate Bundle:** `v1.0.1` (measurement-only re-freeze of `v1.0.0`, ADR-019) | **Baseline Tag:** `pre-final-test` (`086f699`)  
+> **Governance Standard:** SRS `GOV-005` | **Candidate Bundle:** `v1.0.2` (measurement-only re-freeze of `v1.0.0`/`v1.0.1`, `ADR-020`) | **Baseline Tag:** `pre-final-test` (`086f699`)  
 > **Sealed Final Test Status:** **`[PENDING FINAL-TEST SIGN-OFF]`** — Rows `[32950, 41188)` have **not** been opened, scored, or summarized. Metrics below are strictly from development blocks `[0, 32950)`.
 
 ---
@@ -10,7 +10,7 @@
 | Field | Specification |
 | :--- | :--- |
 | **System / Blueprint** | RankGuard / Campaign Intelligence (UCI Bank Marketing term-deposit outreach) |
-| **Active Candidate Version** | `v1.0.1` (`freeze_manifest_sha256`: `26fd0a8e3efe5bf2e3aa13b4d029464390fb1bbd392fd97476f4ed5b06f0907a`) |
+| **Active Candidate Version** | `v1.0.2` (`freeze_manifest_sha256`: `afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58`) |
 | **Primary Classifier** | `LogisticRegression(C=0.1, class_weight=None)` wrapped in `SimpleImputer(median, keep_empty_features=True)` + `StandardScaler` + `OneHotEncoder(handle_unknown="ignore")` (`ADR-014`, `ADR-015`) |
 | **Probability Calibrator** | `CalibratedClassifierCV(FrozenEstimator(clf), method="sigmoid")` fitted strictly on `calibration [24712, 28831)` (`ADR-016`) |
 | **Feature Contract** | `schema_v1.0.0` — Set **`A_no_regime`** (`10` raw inputs: `age`, `pdays`, `previous`, `job`, `marital`, `education`, `default`, `housing`, `loan`, `poutcome`; `derived`: `has_prior_contact`, `pdays_clean`). Forbidden: `y`, `record_id`, `duration`, `campaign`, and Set B macro series (`ADR-009`) |
@@ -50,18 +50,19 @@
 - **Fold Prevalences:** `[0.054445, 0.060563, 0.059135]`.
 - **Verdict Across All Candidates (72 bounded tuning fits + 6 baselines):** **`NO_DETECTABLE_SIGNAL` (`ranking_claims_label = "unsupported"`)**. Selected `LogisticRegression(C=0.1, class_weight=None)` via ADR-010 simplicity tie-break (`mean_ap = 0.061392`, fold APs `[0.055450, 0.065911, 0.062817]`, `sd_across_seeds = 0.0`).
 
-### 4.2 Calibration & Policy Rehearsal on `v1.0.1` (`reports/rehearsal_metrics.json`, `policy_validation [28831, 32950)`)
+### 4.2 Calibration & Policy Rehearsal on `v1.0.2` (`reports/rehearsal_metrics.json`, `policy_validation [28831, 32950)`)
 
 | Metric | Value on `policy_validation` (`4,119` rows) | Baseline / Note |
 | :--- | :---: | :--- |
 | **Average Precision (AP)** | `0.180146` (`95%` MBB CI: `[0.133117, 0.239373]`) | Random AP at `11.99%` prevalence: `0.119932` |
 | **ROC-AUC** | `0.576686` | `0.500` random |
-| **Brier Score (Calibrated vs Raw)** | **`0.106312`** vs `0.112520` raw | `95%` MBB CI: `[0.072958, 0.153421]` |
+| **Brier Score & Skill (G-3)** | **`0.106312`** vs `0.105548` ref (`BSS = -0.007232`) | Logistic `slope = 0.470976`, `intercept = -0.977239`; raw Brier `0.112520` |
 | **Log-Loss (Calibrated vs Raw)** | **`0.368972`** vs `0.417830` raw | Sigmoid intercept shift from `4.81%` to `10.15%` cal rate |
-| **Policy @ 20% Capacity (`K = 823`)** | `TP = 161`, `Precision = 19.56%`, `Recall = 32.59%`, **`Lift = 1.6311x`** (`95%` CI: `[1.3935, 1.8782]`) | Random 20%: `Lift = 1.0`, `Offline Value = 5,755.41` |
-| **Offline Value @ 20% Capacity** | **`11,985.0`** (pooled 1,000-row API batches: `10,985.0`, `lift = 1.5298`) | Random 20%: `5,755.41`; `Call None`: `0.0`; `p >= 0.50`: `1,030.0` (`K=34`) |
+| **Chunked Policy @ 20% (`1,000`-row, G-2)** | `TP = 151`, `Precision = 18.35%`, **`Lift = 1.529826x`** (`95%` CI: `[1.363698, 1.861788]`) | Chunked `offline_value = 10,985.0`; **`value_uplift = +5,229.59`** vs `5,755.41` random (G-1) |
+| **Pooled Policy @ 20% (`K = 823`)** | `TP = 161`, `Precision = 19.56%`, `Recall = 32.59%`, **`Lift = 1.6311x`** (`95%` CI: `[1.3935, 1.8782]`) | Pooled `offline_value = 11,985.0` (`+6,229.59` vs random); `p >= 0.50`: `1,030.0` (`K = 34`) |
+| **Domain Heuristic Comparators (G-4 @ 20%)** | `poutcome==success`: `1.1550x` pooled / `0.9929x` chunked; `success>failure`: `1.1246x`; `previous>0`: `1.0638x` / `1.0739x` | `v1.0.2` beats all 3 heuristics; misses `56 / 118` (**`47.46%`**) `poutcome==success` rows |
 | **Lab A Workload (`policy_validation`, selection block)** | MAE `185.7315 s` (`176.5703 s` raw), **`Total Bias = -2.42%` *(selected on policy validation, not validated)*** (`20,230.58` vs `20,681.22` actual min) | Unadjusted `ridge_log1p` bias: `-33.78%`; `final_test` is the sole validation (`S-18`) |
-| **Pre-Flight Audits (`rehearsal`)** | `hard_failures = 0`, `max_parity_diff = 0.0`, `feature_contract = True`, `slice_collapse = True` | Moving-block bootstrap (`block=200`, **`2,000` resamples**) |
+| **Pre-Flight Audits (`rehearsal`)** | `hard_failures = 0`, `parity_ok = True`, `feature_contract = True`, `slice_collapse = True` | Moving-block bootstrap (`block=200`, **`2,000` resamples**) |
 
 ### 4.3 Sealed Final Test (`final_test [32950, 41188)`)
 - **`reports/final_metrics.json`:** `[PENDING FINAL-TEST SIGN-OFF]`
@@ -75,7 +76,8 @@
 2. **History Blindness in Training Weights:** Because `previous > 0` occurs in only `0.526%` (`130 / 24,712`) of training rows, L2-regularized weights rely heavily on demographics/job/unknowns; permutation importance vs native L2 rank correlation on `policy_validation` is `-0.20` as post-training campaign waves shift toward prior contacts (`30.91%`).
 3. **Calibrator Intercept Drift Risk:** Sigmoid calibration corrects `4.81% -> 10.15%`, leaving `mean_calibrated_probability = 0.1053` vs `0.1199` observed in `policy_validation`. Any larger prevalence swing in `final_test` or production triggers `docs/RUNBOOK.md` Brier/drift escalation.
 4. **Lab A Temporal & Selection Caveat (`S-18`):** `duan_smearing` (`factor = 1.47103`) yielded `-2.42%` total workload bias (`MAE 185.7315 s` vs `176.5703 s` unadjusted) because `chosen_bias_handling` was **selected on `policy_validation`** (the same block, with `calibration` unused). Accordingly, `-2.42%` is reported strictly as *selected on policy validation* (not validated); the sealed `final_test` provides the only out-of-sample workload validation.
-5. **Serving Batch Cap Effect:** Because `/predict-batch` enforces `<= 1,000` rows per request and applies the `20%` quota per batch, sequential API scoring yields `10,985.0` offline value (`lift = 1.5298`) vs `11,985.0` (`lift = 1.6311`) when pooled across all `4,119` rows.
+5. **Serving Batch Cap Effect:** Because `/predict-batch` enforces `<= 1,000` rows per request and applies the `20%` quota per batch, sequential API scoring yields `10,985.0` offline value (`lift = 1.5298x`, `95%` CI `[1.363698, 1.861788]`) vs `11,985.0` (`lift = 1.6311x`) when pooled across all `4,119` rows.
+6. **Prior-Success Miss Rate (`47.46%` on `policy_validation`, G-4):** Because `poutcome="success"` appears in only `6 / 24,712` training rows (`0.024%`), L2 regularization shrinks its coefficient so strongly that demographic/unknown covariates override prior-success status in top-20% selection. On `policy_validation`, `v1.0.2` selects `62 / 118` prior-success rows and misses `56 / 118` (**`47.46%` miss rate** in both pooled and `1,000`-row chunked queues, even though `poutcome="success"` converts at `47.46%` = `56 / 118`). Per `D-5` G-4, weights are kept frozen without post-hoc rescue rules and this limitation is reported alongside simple domain heuristic comparators.
 
 ---
 

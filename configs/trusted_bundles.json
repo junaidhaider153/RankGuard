@@ -1,6 +1,6 @@
 {
   "schema_version": "trusted_bundles_v1",
-  "active_bundle": "v1.0.1",
+  "active_bundle": "v1.0.2",
   "trusted_bundles": {
     "v0.9.0": {
       "freeze_manifest_file_sha256": "19f208d715aa0590639f29ce99ab5bd704b52e980e889e1f3a64540639c75757",
@@ -16,6 +16,11 @@
       "freeze_manifest_file_sha256": "ca46016bdb4ccc4d97fd56515d84caae4c208667fc648528b577fa3c1aca0dd2",
       "freeze_manifest_sha256": "26fd0a8e3efe5bf2e3aa13b4d029464390fb1bbd392fd97476f4ed5b06f0907a",
       "bundle_manifest_file_sha256": "5fefbadff7aef83198bce6278ac8fd98123a468669a84aa25815bc9de02a3d9a"
+    },
+    "v1.0.2": {
+      "freeze_manifest_file_sha256": "576849ff69233a359ec274479f85f529c1abb907713411990f55604cc524bc45",
+      "freeze_manifest_sha256": "afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58",
+      "bundle_manifest_file_sha256": "424502ac43c5c6a2e9bf244aa7329083bbd2c130248afee5f76e69292ab3fbe4"
     }
   }
 }

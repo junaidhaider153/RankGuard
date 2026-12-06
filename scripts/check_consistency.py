@@ -132,7 +132,7 @@ else:
     _active = _tb_raw.get("active_bundle")
     if not _active or _active not in tb_data:
         err(f"configs/trusted_bundles.json active_bundle={_active!r} missing from trusted_bundles")
-    for ver in ("v0.9.0", "v1.0.0", "v1.0.1"):
+    for ver in ("v0.9.0", "v1.0.0", "v1.0.1", "v1.0.2"):
         if ver not in tb_data:
             err(f"configs/trusted_bundles.json missing '{ver}'")
             continue

@@ -572,3 +572,215 @@ def test_evaluate_frozen_split_and_release_fast_synthetic(tmp_path: Path) -> Non
         output_path=tmp_path / "dev_err.json",
     )
     assert "error_examples" in err_rep and "proxy_review" in err_rep
+
+
+@pytest.mark.req("CAL-003", "GOV-003", "GOV-004")
+def test_calibration_diagnostics_bss_slope_intercept_and_edge_cases() -> None:
+    """D-5 G-3: Verify Brier Skill Score (vs prevalence baseline) and logistic diagnostics."""
+    from rankguard.evaluate import compute_calibration_diagnostics
+
+    y_true = np.array([1, 0, 1, 0, 1, 0, 0, 0, 1, 0], dtype=np.int64)
+    # Well-calibrated scores beat prevalence-only baseline -> BSS > 0
+    y_good = np.array([0.85, 0.10, 0.80, 0.15, 0.75, 0.20, 0.15, 0.10, 0.90, 0.20])
+    good = compute_calibration_diagnostics(y_true, y_good)
+    assert good["prevalence"] == pytest.approx(0.4)
+    assert good["brier_reference_prevalence_only"] == pytest.approx(0.24)
+    assert good["brier_skill_score"] is not None and good["brier_skill_score"] > 0.5
+    assert good["calibration_slope"] is not None and good["calibration_slope"] > 0.5
+    assert good["calibration_intercept"] is not None
+
+    # Constant prevalence prediction gives BSS == 0.0 and None slope/intercept
+    y_const = np.full(10, 0.4)
+    const = compute_calibration_diagnostics(y_true, y_const)
+    assert const["brier_skill_score"] == pytest.approx(0.0, abs=1e-6)
+    assert const["calibration_slope"] is None
+    assert const["calibration_intercept"] is None
+
+    # Overconfident miscalibrated scores worse than prevalence -> BSS < 0
+    y_bad = np.array([0.05, 0.95, 0.05, 0.90, 0.05, 0.85, 0.80, 0.90, 0.05, 0.85])
+    bad = compute_calibration_diagnostics(y_true, y_bad)
+    assert bad["brier_skill_score"] is not None and bad["brier_skill_score"] < 0.0
+
+    # Single-class edge case returns None safely without crashing
+    all_zero = compute_calibration_diagnostics(np.zeros(5, dtype=np.int64), np.full(5, 0.1))
+    assert all_zero["brier_skill_score"] is None
+    assert all_zero["calibration_slope"] is None
+
+
+@pytest.mark.req("POL-001", "GOV-003", "GOV-004")
+def test_chunked_select_and_heuristic_comparators() -> None:
+    """D-5 G-2/G-4: Verify 1,000-row chunked selection and non-random comparators."""
+    from rankguard.policy import chunked_select_mask, compute_heuristic_comparators
+
+    n_rows = 25
+    eval_df = pd.DataFrame(
+        {
+            "record_id": np.arange(100, 100 + n_rows, dtype=np.int64),
+            "poutcome": ["success"] * 4 + ["failure"] * 6 + ["nonexistent"] * 15,
+            "previous": [2] * 4 + [1] * 6 + [0] * 15,
+        }
+    )
+    y_true = np.array(
+        [1, 1, 0, 1] + [1, 0, 0, 0, 1, 0] + [0] * 14 + [1],
+        dtype=np.int64,
+    )
+    # Chunk size 10 creates chunks [0:10], [10:20], [20:25]
+    probs = np.linspace(0.05, 0.50, n_rows)
+    chk_mask = chunked_select_mask(
+        eval_df["record_id"], probs, batch_size=10, capacity_fraction=0.20
+    )
+    # 2 + 2 + 1 = 5 selected across chunks
+    assert int(chk_mask.sum()) == 5
+    # Model misses all 4 prior-success rows because probs are monotonically increasing
+    model_pooled = np.zeros(n_rows, dtype=bool)
+    model_pooled[-5:] = True
+
+    comp = compute_heuristic_comparators(
+        eval_df,
+        y_true,
+        model_pooled,
+        chunked_selected_20pct=chk_mask,
+        batch_size=10,
+        capacity_fraction=0.20,
+    )
+    heur = comp["comparators"]
+    assert set(heur.keys()) == {
+        "poutcome_eq_success",
+        "poutcome_success_gt_failure",
+        "previous_gt_0",
+    }
+    assert heur["poutcome_eq_success"]["matched_rows"] == 4
+    assert heur["poutcome_eq_success"]["pooled_20pct"]["true_positives"] >= 3
+    assert heur["poutcome_success_gt_failure"]["pooled_20pct"]["selected_count"] == 5
+    assert heur["previous_gt_0"]["matched_rows"] == 10
+    cov = comp["prior_success_coverage"]
+    assert cov["total_prior_success"] == 4
+    assert cov["model_pooled_selected"] == 0
+    assert cov["model_pooled_miss_rate"] == pytest.approx(1.0)
+    assert cov["model_chunked_miss_rate"] == pytest.approx(1.0)
+
+
+@pytest.mark.req("GOV-001", "GOV-004")
+def test_v102_d5_release_gate_truth_table_and_missing_evidence() -> None:
+    """D-5 (G-1..G-3): Verify exhaustive v1.0.2 gate truth table and fail-closed schema check."""
+    gates = {
+        "bootstrap": {
+            "method": "moving_block",
+            "block_length": 200,
+            "n_resamples": 200,
+            "confidence_level": 0.95,
+        },
+        "go": {
+            "ap_ci_lower_gt_random_ap": True,
+            "chunked_lift_at_20pct_ci_lower_gt": 1.0,
+            "chunked_value_uplift_over_random_gt": 0.0,
+            "min_brier_skill_score_gt": 0.0,
+            "max_hard_operational_or_parity_failures": 0,
+        },
+        "limited_pilot": {
+            "rule": "ap_ok and chunked_lift_ok and ops_ok and (not uplift_ok or not bss_ok)"
+        },
+        "no_go_criteria": ["other"],
+    }
+    gates_sha = hashlib.sha256(
+        json.dumps(gates, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    fm = {
+        "freeze_version": "v1.0.2",
+        "data_sha256": "d" * 64,
+        "split_sha256": "s" * 64,
+        "release_gates_sha256": gates_sha,
+        "freeze_manifest_sha256": "f" * 64,
+        "artifacts": {"clf_pipeline.joblib": "a" * 64},
+        "release_gates": gates,
+        "dev_metrics": {
+            "signal_gate_g0": {"verdict": "NO_DETECTABLE_SIGNAL"},
+            "policy_validation": {
+                "prevalence": 0.12,
+                "average_precision": 0.18,
+                "lift_at_20pct": 1.6,
+                "chunked_lift_at_20pct": 1.53,
+                "brier_score": 0.106,
+                "brier_skill_score": 0.02,
+                "reg_mae_seconds": 185.0,
+            },
+        },
+    }
+
+    def _m(
+        *,
+        ap_lo: float = 0.14,
+        chk_lift_lo: float = 1.25,
+        chk_uplift: float = 1500.0,
+        bss: float = 0.03,
+        hard_fail: int = 0,
+    ) -> dict[str, Any]:
+        return {
+            "split": "final_test",
+            "bundle_version": "v1.0.2",
+            "freeze_manifest_sha256": "f" * 64,
+            "hard_operational_or_parity_failures": hard_fail,
+            "feature_contract_audit": {
+                "passed": True,
+                "schema_matches_freeze": True,
+                "forbidden_hits": [],
+            },
+            "slice_collapse_audit": {
+                "passed": True,
+                "inconclusive": False,
+                "checked_slices": ["age_30_to_50"],
+                "collapsed_slices": [],
+            },
+            "mean_calibrated_probability": 0.105,
+            "random_baseline_ap_at_test_prevalence": 0.10,
+            "classification": {"prevalence": 0.10, "average_precision": 0.16, "brier_score": 0.087},
+            "calibration_diagnostics": {
+                "brier_reference_prevalence_only": 0.09,
+                "brier_skill_score": bss,
+                "calibration_intercept": 0.05,
+                "calibration_slope": 0.95,
+            },
+            "moving_block_bootstrap": {
+                "average_precision": {"ci_lower": ap_lo, "ci_upper": ap_lo + 0.05},
+                "lift_at_20pct": {"ci_lower": chk_lift_lo + 0.05, "ci_upper": chk_lift_lo + 0.35},
+                "chunked_lift_at_20pct": {"ci_lower": chk_lift_lo, "ci_upper": chk_lift_lo + 0.3},
+            },
+            "policy": {
+                "expected_value_capped_20pct": {"lift_at_capacity": 1.4, "offline_value": 4000.0},
+                "batched_1000_eval": {
+                    "pooled_per_batch_lift": 1.35,
+                    "pooled_per_batch_offline_value": 4500.0,
+                    "pooled_per_batch_random_baseline_value": 3000.0,
+                    "pooled_per_batch_value_uplift_over_random": chk_uplift,
+                },
+            },
+            "regression_workload": {"mae_seconds": 180.0, "total_workload_bias_pct": -3.0},
+        }
+
+    # Exhaustive 2^3 combinations across (chk_lift_ok, chk_uplift_ok, bss_ok) when ap_ok & ops_ok
+    for chk_lift_ok in (True, False):
+        for chk_uplift_ok in (True, False):
+            for bss_ok in (True, False):
+                res = evaluate_release_gates_from_dicts(
+                    _m(
+                        chk_lift_lo=1.20 if chk_lift_ok else 0.95,
+                        chk_uplift=1500.0 if chk_uplift_ok else -50.0,
+                        bss=0.02 if bss_ok else -0.02,
+                    ),
+                    fm,
+                )
+                if chk_lift_ok and chk_uplift_ok and bss_ok:
+                    assert res["decision"] == "GO"
+                elif chk_lift_ok:
+                    assert res["decision"] == "LIMITED PILOT"
+                else:
+                    assert res["decision"] == "NO-GO"
+
+    assert evaluate_release_gates_from_dicts(_m(ap_lo=0.08), fm)["decision"] == "NO-GO"
+    assert evaluate_release_gates_from_dicts(_m(hard_fail=1), fm)["decision"] == "NO-GO"
+
+    # Fail closed if v1.0.2 chunked evidence is stripped
+    missing_chunked = _m()
+    del missing_chunked["policy"]["batched_1000_eval"]
+    with pytest.raises(FinalTestLockError, match="v1.0.2 release gates require"):
+        evaluate_release_gates_from_dicts(missing_chunked, fm)

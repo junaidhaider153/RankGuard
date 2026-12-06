@@ -113,22 +113,18 @@ def evaluate_release_gates_from_dicts(
     pol20 = final_metrics["policy"]["expected_value_capped_20pct"]
 
     ap_ci_lower = boot["average_precision"]["ci_lower"]
-    lift_ci_lower = boot["lift_at_20pct"]["ci_lower"]
     random_ap = float(final_metrics["random_baseline_ap_at_test_prevalence"])
-    offline_val_20 = float(pol20["offline_value"])
     test_brier = float(clf["brier_score"])
     rel_brier_det = (test_brier - dev_brier) / dev_brier if dev_brier > 0 else float("inf")
     feature_contract_valid = bool(fc_audit["passed"])
     checked_slices = list(sc_audit["checked_slices"])
     slice_inconclusive = len(checked_slices) == 0
     no_slice_collapse = (not slice_inconclusive) and bool(sc_audit["passed"])
-
-    max_brier_det = float(go_cfg["max_relative_brier_deterioration_vs_policy_val"])
     max_hard_fail = int(go_cfg["max_hard_operational_or_parity_failures"])
-    min_lift_lo = float(go_cfg["lift_at_20pct_ci_lower_gt"])
-    min_value = float(go_cfg["offline_value_at_20pct_gt"])
 
-    gate_checks = {
+    is_v102_gates = "chunked_lift_at_20pct_ci_lower_gt" in go_cfg
+
+    gate_checks: dict[str, Any] = {
         "zero_hard_failures": {
             "passed": hard_failures <= max_hard_fail,
             "observed": hard_failures,
@@ -150,32 +146,86 @@ def evaluate_release_gates_from_dicts(
             "observed": ap_ci_lower,
             "random_baseline_ap": random_ap,
         },
-        "lift_at_20pct_ci_lower_gt_1": {
+    }
+
+    batched_eval = final_metrics.get("policy", {}).get("batched_1000_eval", {})
+    cal_diag = final_metrics.get("calibration_diagnostics", {})
+    bss_obs = cal_diag.get("brier_skill_score", clf.get("brier_skill_score"))
+
+    if is_v102_gates:
+        if "chunked_lift_at_20pct" not in boot or "batched_1000_eval" not in final_metrics.get(
+            "policy", {}
+        ):
+            raise FinalTestLockError(
+                "v1.0.2 release gates require 'chunked_lift_at_20pct' bootstrap and "
+                "'policy.batched_1000_eval' evidence."
+            )
+        if bss_obs is None and cal_diag.get("brier_reference_prevalence_only", 0.0) == 0.0:
+            raise FinalTestLockError(
+                "v1.0.2 release gates require 'calibration_diagnostics.brier_skill_score'."
+            )
+        chunked_lift_lo = boot["chunked_lift_at_20pct"]["ci_lower"]
+        min_chunked_lift_lo = float(go_cfg["chunked_lift_at_20pct_ci_lower_gt"])
+        chunked_uplift = float(batched_eval["pooled_per_batch_value_uplift_over_random"])
+        min_chunked_uplift = float(go_cfg["chunked_value_uplift_over_random_gt"])
+        min_bss = float(go_cfg["min_brier_skill_score_gt"])
+
+        gate_checks["chunked_lift_at_20pct_ci_lower_gt_1"] = {
+            "passed": (chunked_lift_lo is not None)
+            and (float(chunked_lift_lo) > min_chunked_lift_lo),
+            "observed": chunked_lift_lo,
+            "point_estimate": batched_eval.get("pooled_per_batch_lift"),
+            "threshold": min_chunked_lift_lo,
+        }
+        gate_checks["chunked_value_uplift_over_random_gt_0"] = {
+            "passed": chunked_uplift > min_chunked_uplift,
+            "observed": round(chunked_uplift, 2),
+            "random_baseline_value": batched_eval.get("pooled_per_batch_random_baseline_value"),
+            "threshold": min_chunked_uplift,
+        }
+        gate_checks["brier_skill_score_gt_0"] = {
+            "passed": (bss_obs is not None) and (float(bss_obs) > min_bss),
+            "observed": bss_obs,
+            "brier_reference_prevalence_only": cal_diag.get("brier_reference_prevalence_only"),
+            "calibration_intercept": cal_diag.get("calibration_intercept"),
+            "calibration_slope": cal_diag.get("calibration_slope"),
+            "threshold": min_bss,
+        }
+        lift_ok = bool(gate_checks["chunked_lift_at_20pct_ci_lower_gt_1"]["passed"])
+        val_ok = bool(gate_checks["chunked_value_uplift_over_random_gt_0"]["passed"])
+        brier_ok = bool(gate_checks["brier_skill_score_gt_0"]["passed"])
+    else:
+        lift_ci_lower = boot["lift_at_20pct"]["ci_lower"]
+        offline_val_20 = float(pol20["offline_value"])
+        max_brier_det = float(go_cfg["max_relative_brier_deterioration_vs_policy_val"])
+        min_lift_lo = float(go_cfg["lift_at_20pct_ci_lower_gt"])
+        min_value = float(go_cfg["offline_value_at_20pct_gt"])
+
+        gate_checks["lift_at_20pct_ci_lower_gt_1"] = {
             "passed": (lift_ci_lower is not None) and (float(lift_ci_lower) > min_lift_lo),
             "observed": lift_ci_lower,
             "threshold": min_lift_lo,
-        },
-        "offline_value_at_20pct_gt_0": {
+        }
+        gate_checks["offline_value_at_20pct_gt_0"] = {
             "passed": offline_val_20 > min_value,
             "observed": round(offline_val_20, 2),
             "threshold": min_value,
-        },
-        "relative_brier_deterioration_le_0_25": {
+        }
+        gate_checks["relative_brier_deterioration_le_0_25"] = {
             "passed": rel_brier_det <= max_brier_det,
             "observed": round(rel_brier_det, 6),
             "dev_policy_val_brier": dev_brier,
             "test_brier": round(test_brier, 6),
             "threshold": max_brier_det,
-        },
-    }
+        }
+        lift_ok = bool(gate_checks["lift_at_20pct_ci_lower_gt_1"]["passed"])
+        val_ok = bool(gate_checks["offline_value_at_20pct_gt_0"]["passed"])
+        brier_ok = bool(gate_checks["relative_brier_deterioration_le_0_25"]["passed"])
 
     zero_fail = bool(gate_checks["zero_hard_failures"]["passed"])
     fc_ok = bool(gate_checks["feature_contract_valid"]["passed"])
     slice_ok = bool(gate_checks["no_severe_slice_collapse"]["passed"])
     ap_ok = bool(gate_checks["ap_ci_lower_gt_random_ap"]["passed"])
-    lift_ok = bool(gate_checks["lift_at_20pct_ci_lower_gt_1"]["passed"])
-    val_ok = bool(gate_checks["offline_value_at_20pct_gt_0"]["passed"])
-    brier_ok = bool(gate_checks["relative_brier_deterioration_le_0_25"]["passed"])
 
     if not zero_fail or not fc_ok or not slice_ok:
         decision: ReleaseDecisionLabel = "NO-GO"
@@ -194,6 +244,11 @@ def evaluate_release_gates_from_dicts(
         decision = "GO"
         rationale = (
             "All pre-registered GO gates satisfied: AP 95% lower CI clears random baseline at "
+            "test prevalence, chunked lift@20% lower CI exceeds 1.0, chunked value uplift over "
+            "random > 0, Brier skill score > 0, zero hard failures, intact feature contract, "
+            "and zero slice collapse."
+            if is_v102_gates
+            else "All pre-registered GO gates satisfied: AP 95% lower CI clears random baseline at "
             "test prevalence, lift@20% lower CI exceeds 1.0, offline value@20% > 0, relative Brier "
             "deterioration <= 0.25, zero hard failures, intact feature contract, and zero slice "
             "collapse."
@@ -202,7 +257,7 @@ def evaluate_release_gates_from_dicts(
         decision = "LIMITED PILOT"
         rationale = (
             "AP and lift@20% lower CIs clear random baseline / 1.0 with zero hard/contract/slice "
-            "failures, but value or calibration tolerance failed; requires shadow scoring, "
+            "failures, but value uplift or calibration skill failed; requires shadow scoring, "
             "recalibration, and randomized pilot."
         )
     else:
@@ -226,9 +281,19 @@ def evaluate_release_gates_from_dicts(
         "lift_20pct_final_test": round(float(pol20["lift_at_capacity"]), 6)
         if pol20.get("lift_at_capacity") is not None
         else None,
+        "chunked_lift_20pct_policy_val": dev_pol.get("chunked_lift_at_20pct"),
+        "chunked_lift_20pct_final_test": batched_eval.get("pooled_per_batch_lift"),
+        "chunked_value_uplift_over_random_final_test": batched_eval.get(
+            "pooled_per_batch_value_uplift_over_random"
+        ),
         "brier_policy_val": dev_brier,
         "brier_final_test": round(test_brier, 6),
+        "brier_skill_score_final_test": bss_obs,
+        "calibration_intercept_final_test": cal_diag.get("calibration_intercept"),
+        "calibration_slope_final_test": cal_diag.get("calibration_slope"),
         "relative_brier_deterioration": round(rel_brier_det, 6),
+        "heuristic_comparators_final_test": final_metrics.get("heuristic_comparators"),
+        "prior_success_coverage_final_test": final_metrics.get("prior_success_coverage"),
         "reg_mae_policy_val_sec": dev_pol.get("reg_mae_seconds"),
         "reg_mae_final_test_sec": reg_test.get("mae_seconds"),
         "reg_total_workload_bias_pct_final_test": reg_test.get("total_workload_bias_pct"),

@@ -36,9 +36,17 @@ from rankguard.data import (
 from rankguard.data import (
     DEFAULT_FINAL_METRICS_PATH as DEFAULT_FINAL_METRICS_PATH,
 )
-from rankguard.evaluate import average_precision, binary_target, classification_metrics
+from rankguard.evaluate import (
+    average_precision,
+    binary_target,
+    classification_metrics,
+    compute_calibration_diagnostics,
+)
 from rankguard.policy import (
     call_none_baseline,
+    chunked_select_mask,
+    compute_heuristic_comparators,
+    evaluate_batched_policy_validation,
     evaluate_policy_metrics,
     random_baseline,
     select_batch,
@@ -163,6 +171,7 @@ def moving_block_bootstrap_ci(
     capacity_fraction: float = 0.20,
     value_per_positive: float = 100.0,
     cost_per_selected_call: float = 5.0,
+    batch_size: int = 1000,
     seed: int = 2026,
 ) -> dict[str, Any]:
     """Descriptive moving-block bootstrap CIs over ordered contiguous records."""
@@ -174,6 +183,7 @@ def moving_block_bootstrap_ci(
         raise ValueError("Arrays for moving-block bootstrap must be non-empty and equal length.")
 
     eff_block = max(1, min(int(block_length), n))
+    eff_batch = max(1, int(batch_size))
     max_start = n - eff_block
     n_blocks = int(math.ceil(n / eff_block))
     rng = np.random.default_rng(seed)
@@ -181,11 +191,16 @@ def moving_block_bootstrap_ci(
     ap_draws: list[float] = []
     lift_draws: list[float] = []
     val_draws: list[float] = []
+    chunked_lift_draws: list[float] = []
+    chunked_uplift_draws: list[float] = []
     brier_draws: list[float] = []
+    bss_draws: list[float] = []
 
     cap_limit = int(math.floor(capacity_fraction * n))
     synth_ids = np.arange(n, dtype=np.int64)
     offsets = np.arange(eff_block, dtype=np.int64)
+    chunk_slices = [(s, min(s + eff_batch, n)) for s in range(0, n, eff_batch)]
+    chunk_caps = [int(math.floor(capacity_fraction * (e - s))) for s, e in chunk_slices]
 
     for _ in range(n_resamples):
         starts = rng.integers(0, max_start + 1, size=n_blocks, dtype=np.int64)
@@ -193,12 +208,14 @@ def moving_block_bootstrap_ci(
         yt_b = yt[idx]
         ys_b = ys[idx]
         p_tot = int(yt_b.sum())
+        prev_b = float(p_tot / n)
 
         if 0 < p_tot < n:
             ap_draws.append(average_precision(yt_b, ys_b))
 
+        ev_pos = (value_per_positive * ys_b - cost_per_selected_call) > 0.0
+
         if cap_limit > 0:
-            ev_pos = (value_per_positive * ys_b - cost_per_selected_call) > 0.0
             order = np.lexsort((synth_ids, -ys_b))
             sel_idx = order[ev_pos[order]][:cap_limit]
             k = int(sel_idx.size)
@@ -209,9 +226,34 @@ def moving_block_bootstrap_ci(
 
         offline_val = float(value_per_positive * tp - cost_per_selected_call * k)
         if k > 0 and p_tot > 0:
-            lift_draws.append(float((tp / k) / (p_tot / n)))
+            lift_draws.append(float((tp / k) / prev_b))
         val_draws.append(offline_val)
-        brier_draws.append(float(np.mean((ys_b - yt_b) ** 2)))
+
+        # G-2 / G-1: 1,000-row chunked top-20% selection inside resample
+        c_k = 0
+        c_tp = 0
+        for (cs, ce), c_cap in zip(chunk_slices, chunk_caps, strict=True):
+            if c_cap <= 0:
+                continue
+            ys_c = ys_b[cs:ce]
+            ev_c = ev_pos[cs:ce]
+            ids_c = synth_ids[: ce - cs]
+            c_order = np.lexsort((ids_c, -ys_c))
+            c_sel = c_order[ev_c[c_order]][:c_cap]
+            c_k += int(c_sel.size)
+            if c_sel.size > 0:
+                c_tp += int(yt_b[cs:ce][c_sel].sum())
+        c_val = float(value_per_positive * c_tp - cost_per_selected_call * c_k)
+        c_rand_val = float((prev_b * value_per_positive - cost_per_selected_call) * c_k)
+        if c_k > 0 and p_tot > 0:
+            chunked_lift_draws.append(float((c_tp / c_k) / prev_b))
+        chunked_uplift_draws.append(float(c_val - c_rand_val))
+
+        brier_b = float(np.mean((ys_b - yt_b) ** 2))
+        brier_draws.append(brier_b)
+        brier_ref_b = float(prev_b * (1.0 - prev_b))
+        if brier_ref_b > 0.0:
+            bss_draws.append(float(1.0 - (brier_b / brier_ref_b)))
 
     alpha = 1.0 - confidence_level
     q_lo = 100.0 * (alpha / 2.0)
@@ -232,6 +274,7 @@ def moving_block_bootstrap_ci(
         "method": "moving_block_bootstrap",
         "block_length": int(block_length),
         "effective_block_length": eff_block,
+        "batch_size": eff_batch,
         "n_resamples": int(n_resamples),
         "confidence_level": float(confidence_level),
         "seed": int(seed),
@@ -243,7 +286,10 @@ def moving_block_bootstrap_ci(
         "average_precision": _ci(ap_draws),
         "lift_at_20pct": _ci(lift_draws),
         "offline_value_20pct": _ci(val_draws),
+        "chunked_lift_at_20pct": _ci(chunked_lift_draws),
+        "chunked_value_uplift_20pct": _ci(chunked_uplift_draws),
         "brier_score": _ci(brier_draws),
+        "brier_skill_score": _ci(bss_draws),
     }
 
 
@@ -568,20 +614,21 @@ def create_freeze_manifest(
             "block_length": int(cfg.evaluation.bootstrap.block_length),
             "n_resamples": int(cfg.evaluation.bootstrap.n_resamples),
             "confidence_level": float(cfg.evaluation.bootstrap.confidence_level),
+            "batch_size": int(pol_cfg.service_limits.max_batch_rows),
         },
         "go": {
             "ap_ci_lower_gt_random_ap": True,
-            "lift_at_20pct_ci_lower_gt": 1.0,
-            "offline_value_at_20pct_gt": 0.0,
-            "max_relative_brier_deterioration_vs_policy_val": 0.25,
+            "chunked_lift_at_20pct_ci_lower_gt": 1.0,
+            "chunked_value_uplift_over_random_gt": 0.0,
+            "min_brier_skill_score_gt": 0.0,
             "max_hard_operational_or_parity_failures": 0,
             "require_no_severe_slice_collapse": True,
             "require_feature_contract_valid": True,
         },
         "limited_pilot": {
             "rule": (
-                "ap_ci_lower > random_ap AND lift@20% lower bound > 1.0 AND "
-                "(offline_value@20% <= 0 OR relative Brier deterioration > 0.25) AND "
+                "ap_ci_lower > random_ap AND chunked_lift@20% lower bound > 1.0 AND "
+                "(chunked_value_uplift_over_random <= 0 OR brier_skill_score <= 0) AND "
                 "zero hard failures AND no severe slice collapse AND feature contract valid"
             )
         },
@@ -596,7 +643,7 @@ def create_freeze_manifest(
                 "NO_DETECTABLE_SIGNAL on training forward folds not rescued on frozen test "
                 "(AP lower CI bound <= random baseline AP at test prevalence)."
             ),
-            "lift@20% block-bootstrap 95% lower bound <= 1.0.",
+            "1,000-row chunked lift@20% block-bootstrap 95% lower bound <= 1.0.",
             (
                 "Severe unmitigated slice collapse (!weak_evidence with selected_count >= 20 "
                 "and within_slice_lift < 0.5) or leaky feature contract violation."
@@ -613,6 +660,17 @@ def create_freeze_manifest(
 
     pol_val_cal = p4["calibration"]["block_summary"]["policy_validation"]["calibrated_metrics"]
     pol_val_rule = p4["policy"]["policies"]["expected_value_capped_20pct"]
+    pol_val_batched = p4["policy"]["per_batch_1000_evaluation"]
+    pol_prev = float(pol_val_cal["prevalence"])
+    pol_brier = float(pol_val_cal["brier_score"])
+    pol_brier_ref = pol_prev * (1.0 - pol_prev)
+    pol_bss = round(1.0 - (pol_brier / pol_brier_ref), 6) if pol_brier_ref > 0 else None
+    pol_chk_val = float(pol_val_batched["pooled_per_batch_offline_value"])
+    pol_chk_sel = int(pol_val_batched["total_selected"])
+    pol_chk_rand = (
+        pol_prev * float(policy_json.get("positive_value", 100.0))
+        - float(policy_json.get("call_cost", 5.0))
+    ) * pol_chk_sel
 
     runtime_versions = collect_runtime_versions(cfg.bundle.runtime_packages)
     with contextlib.suppress(importlib.metadata.PackageNotFoundError):
@@ -676,9 +734,14 @@ def create_freeze_manifest(
                 "average_precision": pol_val_cal["average_precision"],
                 "roc_auc": pol_val_cal["roc_auc"],
                 "brier_score": pol_val_cal["brier_score"],
+                "brier_reference_prevalence_only": round(pol_brier_ref, 6),
+                "brier_skill_score": pol_bss,
                 "log_loss": pol_val_cal["log_loss"],
                 "lift_at_20pct": round(float(pol_val_rule["lift_at_capacity"]), 6),
                 "offline_value_20pct": round(float(pol_val_rule["offline_value"]), 2),
+                "chunked_lift_at_20pct": round(float(pol_val_batched["pooled_per_batch_lift"]), 6),
+                "chunked_offline_value_20pct": round(pol_chk_val, 2),
+                "chunked_value_uplift_over_random": round(pol_chk_val - pol_chk_rand, 2),
                 "reg_mae_seconds": p5["lab_a"]["bias_handling_comparison_policy_val"][
                     "duan_smearing"
                 ]["mae_seconds"],
@@ -1073,13 +1136,46 @@ def evaluate_frozen_split(
     ).to_numpy(dtype=float)
 
     clf_metrics = classification_metrics(y_true, probs)
+    cal_diag = compute_calibration_diagnostics(y_true, probs)
+    clf_metrics["brier_reference_prevalence_only"] = cal_diag["brier_reference_prevalence_only"]
+    clf_metrics["brier_skill_score"] = cal_diag["brier_skill_score"]
+    clf_metrics["calibration_intercept"] = cal_diag["calibration_intercept"]
+    clf_metrics["calibration_slope"] = cal_diag["calibration_slope"]
+
     pos_val = float(manager.policy_spec.get("positive_value", 100.0))
     call_cost = float(manager.policy_spec.get("call_cost", 5.0))
     fixed_thresh = float(manager.policy_spec.get("decision_threshold", 0.50))
     handling_sec = float(manager.policy_spec.get("handling_time_seconds", 30.0))
+    pol_ver = str(manager.policy_spec.get("policy_version", "policy_v1.0.0"))
+    rule_name = manager.policy_spec.get("default_rule", "expected_value_capped")
+    cap_frac = float(manager.policy_spec.get("capacity_fraction", 0.20))
+    max_batch = int(manager.policy_cfg.service_limits.max_batch_rows)
 
     pol_20 = evaluate_policy_metrics(
         y_true, probs, selected_20, value_per_positive=pos_val, cost_per_selected_call=call_cost
+    )
+    batched_1000 = evaluate_batched_policy_validation(
+        rids,
+        y_true,
+        probs,
+        batch_size=max_batch,
+        rule=rule_name,
+        capacity_fraction=cap_frac,
+        fixed_threshold=fixed_thresh,
+        value_per_positive=pos_val,
+        cost_per_selected_call=call_cost,
+        policy_version=pol_ver,
+    )
+    chunked_sel_20 = chunked_select_mask(
+        rids,
+        probs,
+        batch_size=max_batch,
+        rule=rule_name,
+        capacity_fraction=cap_frac,
+        fixed_threshold=fixed_thresh,
+        value_per_positive=pos_val,
+        cost_per_selected_call=call_cost,
+        policy_version=pol_ver,
     )
     sel_10 = select_batch(
         rids,
@@ -1116,10 +1212,23 @@ def evaluate_frozen_split(
     rand_20 = random_baseline(
         y_true, capacity_fraction=0.20, value_per_positive=pos_val, cost_per_selected_call=call_cost
     )
+    pol_20["value_uplift_over_random"] = round(
+        float(pol_20["offline_value"]) - float(rand_20["offline_value"]), 2
+    )
     rand_10 = random_baseline(
         y_true, capacity_fraction=0.10, value_per_positive=pos_val, cost_per_selected_call=call_cost
     )
     c_none = call_none_baseline(y_true)
+    heuristics = compute_heuristic_comparators(
+        eval_df,
+        y_true,
+        selected_20,
+        chunked_selected_20pct=chunked_sel_20,
+        batch_size=max_batch,
+        capacity_fraction=cap_frac,
+        value_per_positive=pos_val,
+        cost_per_selected_call=call_cost,
+    )
 
     reg_metrics = compute_regression_metrics(act_durs, pred_durs)
     pred_handling_min = compute_handling_minutes(pred_durs, fixed_handling_seconds=handling_sec)
@@ -1131,6 +1240,7 @@ def evaluate_frozen_split(
     boot_conf = float(
         boot_spec.get("confidence_level", config.evaluation.bootstrap.confidence_level)
     )
+    boot_batch = int(boot_spec.get("batch_size", max_batch))
     bootstrap = moving_block_bootstrap_ci(
         rids,
         y_true,
@@ -1138,9 +1248,10 @@ def evaluate_frozen_split(
         block_length=boot_block,
         n_resamples=boot_resamples,
         confidence_level=boot_conf,
-        capacity_fraction=0.20,
+        capacity_fraction=cap_frac,
         value_per_positive=pos_val,
         cost_per_selected_call=call_cost,
+        batch_size=boot_batch,
         seed=2026,
     )
 
@@ -1186,16 +1297,20 @@ def evaluate_frozen_split(
         "feature_contract_audit": feature_contract_audit,
         "slice_collapse_audit": slice_collapse_audit,
         "classification": clf_metrics,
+        "calibration_diagnostics": cal_diag,
         "mean_calibrated_probability": round(float(np.mean(probs)), 6),
         "random_baseline_ap_at_test_prevalence": round(float(clf_metrics["prevalence"]), 6),
         "policy": {
             "expected_value_capped_20pct": pol_20,
+            "batched_1000_eval": batched_1000,
             "expected_value_capped_10pct": pol_10,
             "fixed_threshold_0.50": pol_fixed,
             "random_baseline_20pct": rand_20,
             "random_baseline_10pct": rand_10,
             "call_none": c_none,
         },
+        "heuristic_comparators": heuristics["comparators"],
+        "prior_success_coverage": heuristics["prior_success_coverage"],
         "regression_workload": {
             **reg_metrics,
             "predicted_handling_minutes": round(pred_handling_min, 2),

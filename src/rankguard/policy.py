@@ -366,6 +366,46 @@ def write_policy_artifact(
     return target
 
 
+def chunked_select_mask(
+    record_ids: Sequence[int] | np.ndarray[Any, Any],
+    probabilities: Sequence[float] | np.ndarray[Any, Any],
+    *,
+    batch_size: int = 1000,
+    rule: PolicyRule = "expected_value_capped",
+    capacity_fraction: float = 0.20,
+    fixed_threshold: float = 0.50,
+    value_per_positive: float = 100.0,
+    cost_per_selected_call: float = 5.0,
+    policy_version: str = "policy_v1.0.0",
+) -> np.ndarray[Any, np.dtype[np.bool_]]:
+    """Return boolean selection mask from sequential time-ordered `batch_size` chunks (G-2)."""
+    ids = np.asarray(record_ids, dtype=np.int64)
+    probs = np.asarray(probabilities, dtype=float)
+    if ids.shape != probs.shape or ids.ndim != 1:
+        raise ValueError("record_ids and probabilities must share 1D shape.")
+    if batch_size <= 0:
+        raise ValueError(f"batch_size must be > 0, got {batch_size}.")
+    out_mask = np.zeros(len(ids), dtype=bool)
+    for start in range(0, len(ids), batch_size):
+        end = min(start + batch_size, len(ids))
+        c_ids = ids[start:end]
+        c_p = probs[start:end]
+        sel_res = select_batch(
+            c_ids,
+            c_p,
+            rule=rule,
+            capacity_fraction=capacity_fraction,
+            fixed_threshold=fixed_threshold,
+            value_per_positive=value_per_positive,
+            cost_per_selected_call=cost_per_selected_call,
+            policy_version=policy_version,
+        )
+        id_to_pos = {int(rid): pos for pos, rid in enumerate(c_ids)}
+        for rid, is_sel in zip(sel_res.queue["record_id"], sel_res.queue["selected"], strict=True):
+            out_mask[start + id_to_pos[int(rid)]] = bool(is_sel)
+    return out_mask
+
+
 def evaluate_batched_policy_validation(
     record_ids: Sequence[int] | np.ndarray[Any, Any],
     y_true: Sequence[int] | np.ndarray[Any, Any],
@@ -464,6 +504,11 @@ def evaluate_batched_policy_validation(
         else None
     )
     pooled_value = float(value_per_positive * total_tp - cost_per_selected_call * total_selected)
+    rand_expected_value = (
+        float((pooled_prev * value_per_positive - cost_per_selected_call) * total_selected)
+        if pooled_prev is not None
+        else 0.0
+    )
 
     return {
         "batch_size": batch_size,
@@ -472,6 +517,8 @@ def evaluate_batched_policy_validation(
         "total_selected": total_selected,
         "total_true_positives": total_tp,
         "pooled_per_batch_offline_value": round(pooled_value, 2),
+        "pooled_per_batch_random_baseline_value": round(rand_expected_value, 2),
+        "pooled_per_batch_value_uplift_over_random": round(pooled_value - rand_expected_value, 2),
         "pooled_per_batch_precision": round(pooled_prec, 6) if pooled_prec is not None else None,
         "pooled_per_batch_lift": round(pooled_lift, 6) if pooled_lift is not None else None,
         "lift_summary": {
@@ -492,6 +539,122 @@ def evaluate_batched_policy_validation(
         },
         "chunks": chunks,
     }
+
+
+def compute_heuristic_comparators(
+    eval_df: pd.DataFrame,
+    y_true: Sequence[int] | np.ndarray[Any, Any],
+    model_selected_20pct: Sequence[bool] | np.ndarray[Any, Any],
+    *,
+    chunked_selected_20pct: Sequence[bool] | np.ndarray[Any, Any] | None = None,
+    batch_size: int = 1000,
+    capacity_fraction: float = 0.20,
+    value_per_positive: float = 100.0,
+    cost_per_selected_call: float = 5.0,
+) -> dict[str, Any]:
+    """Compute non-random domain heuristic comparators and prior-success miss rate (G-4)."""
+    yt = np.asarray(y_true, dtype=np.int64)
+    ids = pd.to_numeric(eval_df["record_id"], errors="coerce").to_numpy(dtype=np.int64)
+    poutcome = eval_df["poutcome"].astype(str).to_numpy()
+    previous = pd.to_numeric(eval_df["previous"], errors="coerce").fillna(0.0).to_numpy(dtype=float)
+
+    rules: tuple[tuple[str, np.ndarray[Any, np.dtype[np.float64]]], ...] = (
+        ("poutcome_eq_success", np.where(poutcome == "success", 1.0, 0.0)),
+        (
+            "poutcome_success_gt_failure",
+            np.where(poutcome == "success", 1.0, np.where(poutcome == "failure", 0.5, 0.0)),
+        ),
+        ("previous_gt_0", np.where(previous > 0.0, 1.0, 0.0)),
+    )
+
+    def _rule_metrics(
+        scores: np.ndarray[Any, np.dtype[np.float64]], *, chunked: bool
+    ) -> dict[str, Any]:
+        if chunked:
+            sel = chunked_select_mask(
+                ids,
+                scores,
+                batch_size=batch_size,
+                rule="capacity_only",
+                capacity_fraction=capacity_fraction,
+                value_per_positive=value_per_positive,
+                cost_per_selected_call=cost_per_selected_call,
+            )
+        else:
+            sel_res = select_batch(
+                ids,
+                scores,
+                rule="capacity_only",
+                capacity_fraction=capacity_fraction,
+                value_per_positive=value_per_positive,
+                cost_per_selected_call=cost_per_selected_call,
+            )
+            id_to_pos = {int(rid): i for i, rid in enumerate(ids)}
+            sel = np.zeros(len(ids), dtype=bool)
+            for rid, is_sel in zip(
+                sel_res.queue["record_id"], sel_res.queue["selected"], strict=True
+            ):
+                sel[id_to_pos[int(rid)]] = bool(is_sel)
+        m = evaluate_policy_metrics(
+            yt,
+            scores,
+            sel,
+            value_per_positive=value_per_positive,
+            cost_per_selected_call=cost_per_selected_call,
+        )
+        n_tot = int(m["n_valid"])
+        k_sel = int(m["selected_count"])
+        prev = float(m["prevalence"]) if m["prevalence"] is not None else 0.0
+        rand_val = (prev * value_per_positive - cost_per_selected_call) * k_sel if n_tot else 0.0
+        return {
+            "selected_count": k_sel,
+            "true_positives": int(m["true_positives"]),
+            "precision_at_capacity": (
+                round(float(m["precision_at_capacity"]), 6)
+                if m["precision_at_capacity"] is not None
+                else None
+            ),
+            "lift_at_capacity": (
+                round(float(m["lift_at_capacity"]), 6)
+                if m["lift_at_capacity"] is not None
+                else None
+            ),
+            "offline_value": round(float(m["offline_value"]), 2),
+            "value_uplift_over_random": round(float(m["offline_value"]) - rand_val, 2),
+        }
+
+    comparators: dict[str, Any] = {}
+    for name, prio_scores in rules:
+        comparators[name] = {
+            "matched_rows": int(np.sum(prio_scores > 0.0)),
+            "pooled_20pct": _rule_metrics(prio_scores, chunked=False),
+            "chunked_1000_20pct": _rule_metrics(prio_scores, chunked=True),
+        }
+
+    # Prior-success miss rate (G-4 documented limitation)
+    ps_mask = poutcome == "success"
+    ps_total = int(np.sum(ps_mask))
+    ps_pos = int(np.sum(yt[ps_mask])) if ps_total > 0 else 0
+    m_pool = np.asarray(model_selected_20pct, dtype=bool)
+    pool_hit = int(np.sum(m_pool & ps_mask))
+    cov: dict[str, Any] = {
+        "total_prior_success": ps_total,
+        "positive_prior_success": ps_pos,
+        "prior_success_prevalence": round(ps_pos / ps_total, 6) if ps_total > 0 else None,
+        "model_pooled_selected": pool_hit,
+        "model_pooled_missed": ps_total - pool_hit,
+        "model_pooled_miss_rate": (round(1.0 - (pool_hit / ps_total), 6) if ps_total > 0 else None),
+    }
+    if chunked_selected_20pct is not None:
+        m_chk = np.asarray(chunked_selected_20pct, dtype=bool)
+        chk_hit = int(np.sum(m_chk & ps_mask))
+        cov["model_chunked_selected"] = chk_hit
+        cov["model_chunked_missed"] = ps_total - chk_hit
+        cov["model_chunked_miss_rate"] = (
+            round(1.0 - (chk_hit / ps_total), 6) if ps_total > 0 else None
+        )
+
+    return {"comparators": comparators, "prior_success_coverage": cov}
 
 
 def compute_ev_breakeven_sensitivity(

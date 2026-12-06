@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
 
 
@@ -87,6 +88,40 @@ def classification_metrics(y_true: ArrayLike, y_score: ArrayLike) -> dict[str, A
         "roc_auc": roc_auc(yt, ys),
         "brier_score": brier_score(yt, ys),
         "log_loss": log_loss_score(yt, ys),
+    }
+
+
+def compute_calibration_diagnostics(y_true: ArrayLike, y_score: ArrayLike) -> dict[str, Any]:
+    """Compute Brier Skill Score (vs prevalence baseline) and logistic slope/intercept (G-3)."""
+    yt = np.asarray(y_true, dtype=np.int64)
+    ys = np.asarray(y_score, dtype=float)
+    n_rows = int(yt.shape[0])
+    if n_rows == 0 or ys.shape[0] != n_rows:
+        raise ValueError("y_true and y_score must be non-empty and equal length.")
+
+    prev = float(yt.mean())
+    brier = brier_score(yt, ys)
+    brier_ref = float(prev * (1.0 - prev))
+    bss: float | None = float(1.0 - (brier / brier_ref)) if brier_ref > 0.0 else None
+
+    cal_intercept: float | None = None
+    cal_slope: float | None = None
+    if 0 < int(yt.sum()) < n_rows:
+        clipped = np.clip(ys, 1e-6, 1.0 - 1e-6)
+        logits = np.log(clipped / (1.0 - clipped))
+        if float(np.std(logits)) > 1e-12:
+            lr = LogisticRegression(C=1e9, max_iter=1000)
+            lr.fit(logits.reshape(-1, 1), yt)
+            cal_intercept = float(lr.intercept_[0])
+            cal_slope = float(lr.coef_[0, 0])
+
+    return {
+        "prevalence": round(prev, 6),
+        "brier_score": round(brier, 6),
+        "brier_reference_prevalence_only": round(brier_ref, 6),
+        "brier_skill_score": round(bss, 6) if bss is not None else None,
+        "calibration_intercept": round(cal_intercept, 6) if cal_intercept is not None else None,
+        "calibration_slope": round(cal_slope, 6) if cal_slope is not None else None,
     }
 
 

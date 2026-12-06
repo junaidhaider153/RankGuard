@@ -1,9 +1,9 @@
-# RankGuard Technical Handover Report — Campaign Intelligence (`v1.0.1`)
+# RankGuard Technical Handover Report — Campaign Intelligence (`v1.0.2`)
 
 **Project:** RankGuard (`Campaign Intelligence` Blueprint — InvoZone ML Engineering Capstone)  
 **Dataset:** UCI Bank Marketing (`bank-additional/bank-additional-full.csv`, Moro, Rita & Cortez, 2014, DOI `10.24432/C5K306`, CC BY 4.0)  
-**Active Frozen Candidate:** `v1.0.1` (measurement-only re-freeze of `v1.0.0`, `ADR-019`)  
-**Git Provenance Baseline:** Tag `pre-final-test` (`086f699`) | Freeze SHA-256 (`v1.0.1`): `26fd0a8e3efe5bf2e3aa13b4d029464390fb1bbd392fd97476f4ed5b06f0907a`  
+**Active Frozen Candidate:** `v1.0.2` (measurement-only re-freeze of `v1.0.0`/`v1.0.1`, `ADR-020`)  
+**Git Provenance Baseline:** Tag `pre-final-test` (`086f699`) | Freeze SHA-256 (`v1.0.2`): `afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58`  
 **Sealed Final Test Status:** **`[PENDING FINAL-TEST SIGN-OFF]`** — `final_test [32950, 41188)` has **not** been opened, scored, or inspected.
 
 ---
@@ -14,10 +14,10 @@ RankGuard is a CPU-only, policy-aware tabular decision system engineered under s
 
 - `train [0, 24712)` (`4.81%` prevalence) for preprocessing fit, forward-fold model selection, Lab A workload fitting, and Lab B anomaly thresholding;
 - `calibration [24712, 28831)` (`10.15%` prevalence) exclusively for sigmoid probability calibration (`FrozenEstimator` + `CalibratedClassifierCV`);
-- `policy_validation [28831, 32950)` (`11.99%` prevalence) for EV/capacity policy evaluation, `v1.0.1` pre-flight rehearsal, and monitoring replay; and
+- `policy_validation [28831, 32950)` (`11.99%` prevalence) for EV/capacity policy evaluation, `v1.0.2` pre-flight rehearsal, and monitoring replay; and
 - `final_test [32950, 41188)` externally sealed under cryptographic & filesystem access locks (**`[PENDING FINAL-TEST SIGN-OFF]`**).
 
-Across three chronological forward folds inside `train`, all Set `A_no_regime` learners fall inside the random-score null band (`null_mean = 0.059657`, `null_sd = 0.002324`, `null_p95 = 0.063681`), causing **Signal Gate G0** to issue **`NO_DETECTABLE_SIGNAL`**. Under `ADR-010`, bounded tuning (`72 / 72` fits) selects the simplest deterministic tied model: **`LogisticRegression(C=0.1, class_weight=None)`** (`mean_ap = 0.061392`, zero seed variance). After held-out sigmoid calibration (`calibration` block) corrects the `4.81% -> 10.15%` prior shift, `v1.0.1` achieves `AP = 0.180146` (`95%` MBB CI `[0.133117, 0.239373]` vs `0.119932` random baseline), `Brier = 0.106312`, and **`Lift@20% = 1.6311x`** (`95%` CI `[1.3935, 1.8782]`, `offline_value = 11,985.0`) on `policy_validation`. All `16/16` chaos engineering drills pass, parity error is `0.0`, and pre-committed **`D-4`** `NO-GO` contingency language is locked below ahead of single-touch final testing.
+Across three chronological forward folds inside `train`, all Set `A_no_regime` learners fall inside the random-score null band (`null_mean = 0.059657`, `null_sd = 0.002324`, `null_p95 = 0.063681`), causing **Signal Gate G0** to issue **`NO_DETECTABLE_SIGNAL`**. Under `ADR-010`, bounded tuning (`72 / 72` fits) selects the simplest deterministic tied model: **`LogisticRegression(C=0.1, class_weight=None)`** (`mean_ap = 0.061392`, zero seed variance). After held-out sigmoid calibration (`calibration` block) corrects the `4.81% -> 10.15%` prior shift, `v1.0.2` achieves `AP = 0.180146` (`95%` MBB CI `[0.133117, 0.239373]` vs `0.119932` random baseline), `Brier = 0.106312` (`BSS = -0.007232` vs `0.105548` prevalence reference), pooled `Lift@20% = 1.6311x` (`95%` CI `[1.3935, 1.8782]`), and **`1,000`-row chunked `Lift@20% = 1.5298x`** (`95%` CI `[1.3637, 1.8618]`, `value_uplift = +5,229.59` over `5,755.41` random) on `policy_validation`. All `16/16` chaos engineering drills pass and service parity holds cleanly.
 
 ---
 
@@ -94,7 +94,7 @@ Under teaching unit economics (`positive_value = 100`, `call_cost = 5`, `p_break
 
 | Rule on `policy_validation` (`N=4,119`, `P=494`) | Selected `K` | True Positives | Precision | Recall | Lift | Offline Value |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`expected_value_capped @ 20%`** (`v1.0.1`) | **`823`** | **`161`** | **`19.56%`** | **`32.59%`** | **`1.6311x`** | **`11,985.0`** |
+| **`expected_value_capped @ 20%`** (`v1.0.2`) | **`823`** | **`161`** | **`19.56%`** | **`32.59%`** | **`1.6311x`** | **`11,985.0`** |
 | `capacity_only @ 20%` | `823` | `161` | `19.56%` | `32.59%` | `1.6311x` | `11,985.0` |
 | `expected_value_capped @ 10%` | `411` | `90` | `21.90%` | `18.22%` | `1.8259x` | `6,945.0` |
 | `fixed_threshold (p >= 0.50)` | `34` | `12` | `35.29%` | `2.43%` | `2.9428x` | `1,030.0` |
@@ -133,23 +133,23 @@ Under teaching unit economics (`positive_value = 100`, `call_cost = 5`, `p_break
 
 ---
 
-## 7. Sealed Final Test Evaluation & Release Decision (`v1.0.1`)
+## 7. Sealed Final Test Evaluation & Release Decision (`v1.0.2`)
 
 > **HOLD GATE — `[PENDING FINAL-TEST SIGN-OFF]`**  
-> Per `AGENTS.md` §1.1, `ADR-019`, and Gap Sweep §4, **`notebooks/07_frozen_final_evaluation.ipynb` remains unexecuted**, and `[32950, 41188)` has **not** been accessed. This section will be populated strictly once after `S-16..S-18` complete and the human lead authorizes the single frozen run:
+> Per `AGENTS.md` §1.1, `ADR-020`, and Gap Sweep v2 §7, **`notebooks/07_frozen_final_evaluation.ipynb` remains unexecuted**, and `[32950, 41188)` has **not** been accessed. This section will be populated strictly once after `P1` items complete and the human lead authorizes the single frozen run:
 >
 > - **`reports/final_metrics.json`:** `[PENDING FINAL-TEST SIGN-OFF]`
 > - **`reports/release_decision.json`:** `[PENDING FINAL-TEST SIGN-OFF]`
-> - **`docs/decision_log.md` `ADR-020`:** `[PENDING FINAL-TEST SIGN-OFF]`
+> - **`docs/decision_log.md` `ADR-021`:** `[PENDING FINAL-TEST SIGN-OFF]`
 
-### Pre-Committed `v1.0.1` Release Gates (`release_gates_sha256 = 352eff8f75f1143af46e22ccbb643b2094c1ce4dc681f19c188af949aa03271f`)
-Evaluated identically via `evaluate_frozen_split(split="final_test", ...)` and `compute_release_decision(...)` (verified in `Policy Validation Rehearsal` on `policy_validation` with `hard_failures=0`, `max_parity_diff=0.0`, `feature_contract_passed=True`, `slice_collapse_passed=True`, and `2,000` moving-block bootstrap resamples):
-- **`GO`:** `ap_ci_lower > random_ap` AND `lift@20%_ci_lower > 1.0` AND `offline_value@20% > 0.0` AND `relative_brier_deterioration <= 0.25` AND zero hard/contract/slice failures.
-- **`LIMITED PILOT`:** `ap_ci_lower > random_ap` AND `lift@20%_ci_lower > 1.0` AND zero hard/contract/slice failures, when `offline_value@20% <= 0` or `relative_brier_deterioration > 0.25`.
-- **`NO-GO`:** Triggered automatically by any hard operational/parity failure, feature-contract breach, severe slice collapse (`!weak_evidence`, `selected >= 20`, `within_lift < 0.5`), or failing ranking/signal gate (`ap_ci_lower <= random_ap` or `lift@20%_ci_lower <= 1.0`).
+### Pre-Committed `v1.0.2` Release Gates (`release_gates_sha256 = 2a6712f855adcf21f7d640f16b0891457ec84502f5e2a2e4db6474cc7620ea33`)
+Evaluated identically via `evaluate_frozen_split(split="final_test", ...)` and `compute_release_decision(...)` (verified in `Policy Validation Rehearsal` on `policy_validation` with `hard_failures=0`, `feature_contract_passed=True`, `slice_collapse_passed=True`, `2,000` moving-block bootstrap resamples, and D-5 gates `G-1..G-4`):
+- **`GO`:** `ap_ci_lower > random_ap` AND `chunked_lift@20%_ci_lower > 1.0` AND `chunked_value_uplift_over_random > 0.0` AND `brier_skill_score > 0.0` AND zero hard/contract/slice failures.
+- **`LIMITED PILOT`:** `ap_ci_lower > random_ap` AND `chunked_lift@20%_ci_lower > 1.0` AND zero hard/contract/slice failures, when `chunked_value_uplift_over_random <= 0.0` or `brier_skill_score <= 0.0`.
+- **`NO-GO`:** Triggered automatically by any hard operational/parity failure, feature-contract breach, severe slice collapse (`!weak_evidence`, `selected >= 20`, `within_lift < 0.5`), or failing ranking/signal gate (`ap_ci_lower <= random_ap` or `chunked_lift@20%_ci_lower <= 1.0`).
 
 ### Pre-Committed Decision D-4 (`NO-GO` Communication Contingency)
-Committed verbatim **prior to opening `[32950, 41188)`** so results are never re-framed post-hoc if `v1.0.1` fails any pre-registered gate:
+Committed verbatim **prior to opening `[32950, 41188)`** so results are never re-framed post-hoc if `v1.0.2` fails any pre-registered gate (scheduled for D-6 tri-state replacement in `P1-4`):
 
 - **Rubric-facing statement (verbatim D-4):**
   > Under pre-registered chronological splitting (`train [0, 24712)` -> `calibration [24712, 28831)` -> `policy_validation [28831, 32950)` -> single-touch `final_test [32950, 41188)`), `NO_DETECTABLE_SIGNAL` on training forward folds, severe non-stationary regime shift (`4.81%` -> `11.99%` dev prevalence; `0.5%` -> `30.9%` prior-contact share), and the pre-committed release gates evaluated on `v1.0.1`, RankGuard issues **`NO-GO`**. No weights, splits, thresholds, or features were tuned or rescued after inspecting the holdout; the failure is caused by documented pre-call cold-start coverage limits (`99.5%` zero-history training rows) and regime shift rather than implementation leakage, satisfying pre-registered evaluation discipline (ADR-009, ADR-010, ADR-019).
