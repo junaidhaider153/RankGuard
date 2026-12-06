@@ -51,8 +51,12 @@ from rankguard.policy import (
     random_baseline,
     select_batch,
 )
-from rankguard.predict import BundleManager, collect_runtime_versions, sha256_file
-from rankguard.regression import compute_handling_minutes, compute_regression_metrics
+from rankguard.predict import BundleManager, MockBundle, collect_runtime_versions, sha256_file
+from rankguard.regression import (
+    apply_bias_handling,
+    compute_handling_minutes,
+    compute_regression_metrics,
+)
 from rankguard.validation import (
     DEFAULT_SPLIT_MANIFEST_PATH,
     FinalTestLockError,
@@ -851,7 +855,8 @@ def compute_operational_parity_failures(
     if hash_mismatches or not manager.ready or not manager.bundle_sha256_verified:
         failures.append(f"artifact_integrity:{hash_mismatches or manager.status_reason}")
 
-    # 2. Live API /predict-batch vs BundleManager parity check <= parity_tolerance on fixed probe
+    # 2. Non-circular parity check: offline joblib pipeline vs fresh API BundleManager <= tolerance
+    import joblib
     from fastapi.testclient import TestClient
 
     from rankguard.api import create_app
@@ -864,38 +869,148 @@ def compute_operational_parity_failures(
         }
         for _, r in dev_probe_df.iterrows()
     ]
-    pkg_res = manager.score_batch(probe_recs, log_telemetry=False)
-    client = TestClient(create_app(manager=manager))
+    cal_file = b_dir / "calibrator.joblib"
+    reg_file = b_dir / "reg_pipeline.joblib"
+    reg_meta_file = b_dir / "reg_metadata.json"
+    independent_disk = (
+        not isinstance(manager, MockBundle)
+        and cal_file.is_file()
+        and reg_file.is_file()
+        and reg_meta_file.is_file()
+    )
+    if independent_disk:
+        parity_mode = "independent_offline_vs_fresh_api"
+        probe_df = pd.DataFrame(probe_recs)[req_cols]
+        offline_cal = joblib.load(cal_file)
+        offline_reg = joblib.load(reg_file)
+        offline_reg_meta = json.loads(reg_meta_file.read_text(encoding="utf-8"))
+        offline_probs = [round(float(x), 8) for x in offline_cal.predict_proba(probe_df)[:, 1]]
+        offline_durs = [
+            round(float(x), 4)
+            for x in apply_bias_handling(
+                offline_reg.predict(probe_df),
+                method=offline_reg_meta.get("chosen_bias_handling", "none"),
+                scale_factor=float(
+                    offline_reg_meta.get("scale_factor_fit_on_train_residuals", 1.0)
+                ),
+                duan_smear_factor=float(
+                    offline_reg_meta.get("duan_smear_factor_fit_on_train", 1.0)
+                ),
+            )
+        ]
+        fresh_mgr = BundleManager(
+            bundles_root=manager.bundles_root,
+            bank_cfg=cfg,
+            policy_cfg=manager.policy_cfg,
+            trusted_bundles=manager.trusted_bundles,
+            require_trusted_root=manager.require_trusted_root,
+            allow_drill_only=manager.allow_drill_only,
+        )
+        if not fresh_mgr.load(manager.active_version):
+            failures.append(f"fresh_api_bundle_load_failed:{fresh_mgr.status_reason}")
+        client = TestClient(create_app(manager=fresh_mgr))
+    else:
+        parity_mode = "in_memory_fallback"
+        pkg_res = manager.score_batch(probe_recs, log_telemetry=False)
+        offline_probs = [float(r["subscription_probability"]) for r in pkg_res["results"]]
+        offline_durs = [float(r["predicted_duration_seconds"]) for r in pkg_res["results"]]
+        client = TestClient(create_app(manager=manager))
+
     api_resp = client.post("/predict-batch", json={"records": probe_recs})
     if api_resp.status_code != 200:
         failures.append(f"api_predict_batch_http_{api_resp.status_code}")
         max_parity_diff = float("inf")
+        max_prob_diff = float("inf")
+        max_dur_diff = float("inf")
     else:
         api_res = api_resp.json()
-        diffs = [
-            abs(float(a["subscription_probability"]) - float(b["subscription_probability"]))
-            for a, b in zip(pkg_res["results"], api_res["results"], strict=True)
+        prob_diffs = [
+            abs(p_off - float(b["subscription_probability"]))
+            for p_off, b in zip(offline_probs, api_res["results"], strict=True)
         ]
-        max_parity_diff = max(diffs) if diffs else 0.0
+        dur_diffs = [
+            abs(d_off - float(b["predicted_duration_seconds"]))
+            for d_off, b in zip(offline_durs, api_res["results"], strict=True)
+        ]
+        max_prob_diff = max(prob_diffs) if prob_diffs else 0.0
+        max_dur_diff = max(dur_diffs) if dur_diffs else 0.0
+        max_parity_diff = max(max_prob_diff, max_dur_diff)
         if max_parity_diff > float(cfg.evaluation.parity_tolerance):
-            failures.append(f"parity_diff_{max_parity_diff:.2e}")
+            failures.append(
+                f"parity_diff_{max_parity_diff:.2e}"
+                f"(prob={max_prob_diff:.2e},dur={max_dur_diff:.2e})"
+            )
 
-    # 3. Chaos scorecard 16/16 check
+    # 3. Live operational chaos probe (forbidden leakage column rejected without silent drop)
+    live_chaos_ok = False
+    if probe_recs:
+        clean_probe = dict(probe_recs[0])
+        leaky_probe = {**probe_recs[0], "record_id": int(probe_recs[0]["record_id"]) + 999999}
+        leaky_probe["duration"] = 120.0
+        chaos_resp = client.post("/predict-batch", json={"records": [clean_probe, leaky_probe]})
+        if chaos_resp.status_code == 200:
+            c_body = chaos_resp.json()
+            live_chaos_ok = (
+                int(c_body.get("valid_count", -1)) == 1
+                and int(c_body.get("rejected_count", -1)) == 1
+                and any(e.get("code") == "forbidden_field" for e in c_body.get("errors", []))
+            )
+    if not live_chaos_ok:
+        failures.append("live_chaos_probe_failed")
+
+    # 4. Chaos scorecard integrity check: verify all D01..D16 PASS rows + signed JSON companion
     sc_path = scorecard_path or (get_repo_root() / "reports" / "chaos_scorecard.md")
+    sc_json_path = sc_path.with_suffix(".json")
+    expected_ids = {f"D{i:02d}" for i in range(1, 17)}
+    chaos_ok = False
+    chaos_json_ok = False
     if not sc_path.is_file():
         failures.append("chaos_scorecard_missing")
-        chaos_ok = False
+    elif not sc_json_path.is_file():
+        failures.append("chaos_scorecard_json_missing")
     else:
         sc_text = sc_path.read_text(encoding="utf-8")
-        chaos_ok = "16/16" in sc_text and "**FAIL**" not in sc_text
+        try:
+            sc_meta = json.loads(sc_json_path.read_text(encoding="utf-8"))
+        except Exception:
+            sc_meta = {}
+        actual_md_sha = sha256_file(sc_path)
+        meta_drills = {
+            str(d.get("drill_id")): str(d.get("outcome_status"))
+            for d in sc_meta.get("drills", [])
+            if isinstance(d, dict)
+        }
+        chaos_json_ok = (
+            sc_meta.get("scorecard_md_sha256") == actual_md_sha
+            and int(sc_meta.get("total_drills", 0)) == 16
+            and int(sc_meta.get("passed_drills", 0)) == 16
+            and set(meta_drills.keys()) == expected_ids
+            and all(v == "PASS" for v in meta_drills.values())
+        )
+        passed_rows = {
+            cols[1].strip()
+            for line in sc_text.splitlines()
+            if line.strip().startswith("| D")
+            for cols in [line.split("|")]
+            if len(cols) >= 6 and "**PASS**" in cols[5] and "FAIL" not in cols[5]
+        }
+        chaos_ok = chaos_json_ok and passed_rows == expected_ids and "**FAIL**" not in sc_text
         if not chaos_ok:
-            failures.append("chaos_scorecard_failed")
+            failures.append("chaos_scorecard_verification_failed")
 
     return {
         "hard_failures": len(failures),
         "failures": failures,
+        "parity_mode": parity_mode,
         "hash_mismatches": hash_mismatches,
+        "max_prob_parity_diff": (
+            round(max_prob_diff, 12) if math.isfinite(max_prob_diff) else None
+        ),
+        "max_duration_parity_diff": (
+            round(max_dur_diff, 12) if math.isfinite(max_dur_diff) else None
+        ),
         "max_parity_diff": round(max_parity_diff, 12) if math.isfinite(max_parity_diff) else None,
+        "live_chaos_probe_passed": live_chaos_ok,
         "chaos_scorecard_16_16": chaos_ok,
     }
 

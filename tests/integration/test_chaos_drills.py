@@ -52,6 +52,11 @@ def test_all_16_chaos_drills_and_cli_scorecard(tmp_path) -> None:
     assert "## Postmortem 1:" in pm_text
     assert "## Postmortem 2:" in pm_text
     assert scorecard_p.is_file()
+    sc_json_p = tmp_path / "chaos_scorecard.json"
+    assert sc_json_p.is_file()
+    sc_json = __import__("json").loads(sc_json_p.read_text(encoding="utf-8"))
+    assert sc_json["total_drills"] == 16 and sc_json["passed_drills"] == 16
+    assert len(sc_json["drills"]) == 16
 
     # Also test CLI command `rankguard chaos-run` writing to tmp scorecard path
     runner = CliRunner()

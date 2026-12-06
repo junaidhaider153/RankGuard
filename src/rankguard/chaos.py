@@ -22,6 +22,8 @@ from rankguard.config import (
     format_repo_path,
     get_repo_root,
     load_bank_marketing_config,
+    write_json_lf,
+    write_text_lf,
 )
 from rankguard.evaluate import average_precision, binary_target, brier_score
 from rankguard.features import (
@@ -30,7 +32,7 @@ from rankguard.features import (
     resolve_feature_columns,
 )
 from rankguard.monitor import replay_natural_drift
-from rankguard.predict import BundleManager
+from rankguard.predict import BundleManager, sha256_file
 from rankguard.storage.local_sqlite import LocalSQLiteStore
 from rankguard.validation import FeatureContractError, assert_no_final_test_rows
 
@@ -703,7 +705,30 @@ def run_all_chaos_drills(
             f"{helped_lbl} | **{r['outcome_status']}** | {r['metric_impact']} |"
         )
     sc_path.parent.mkdir(parents=True, exist_ok=True)
-    sc_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_text_lf(sc_path, "\n".join(lines) + "\n")
+
+    sc_json_path = sc_path.with_suffix(".json")
+    scorecard_summary = {
+        "schema_version": "chaos_scorecard_v1",
+        "seed": seed,
+        "bundle_version": manager.active_version,
+        "total_drills": len(incidents),
+        "passed_drills": passed_cnt,
+        "non_helpful_fixes": non_helpful,
+        "scorecard_md_sha256": sha256_file(sc_path),
+        "incident_log_sha256": sha256_file(inc_path),
+        "drills": [
+            {
+                "drill_id": r["drill_id"],
+                "drill_name": r["drill_name"],
+                "category": r["category"],
+                "fix_helped": bool(r["fix_helped"]),
+                "outcome_status": r["outcome_status"],
+            }
+            for r in incidents
+        ],
+    }
+    write_json_lf(sc_json_path, scorecard_summary)
 
     return {
         "seed": seed,
@@ -713,5 +738,7 @@ def run_all_chaos_drills(
         "incident_log_csv": str(inc_path),
         "postmortems_md": str(pm_path),
         "scorecard_md": str(sc_path),
+        "scorecard_json": str(sc_json_path),
+        "scorecard_md_sha256": scorecard_summary["scorecard_md_sha256"],
         "incidents": incidents,
     }

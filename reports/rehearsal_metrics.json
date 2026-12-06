@@ -1,8 +1,8 @@
 {
   "scope": "rehearsal_policy_validation_[28831,32950)",
   "split": "policy_validation",
-  "evaluated_utc": "2026-12-06T18:25:52.996332+00:00",
-  "git_commit": "9f5c861",
+  "evaluated_utc": "2026-12-06T18:46:16.840122+00:00",
+  "git_commit": "cdfce1e",
   "bundle_version": "v1.0.2",
   "freeze_manifest_sha256": "afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58",
   "release_gates_sha256": "2a6712f855adcf21f7d640f16b0891457ec84502f5e2a2e4db6474cc7620ea33",
@@ -14,8 +14,12 @@
   "operational_parity_audit": {
     "hard_failures": 0,
     "failures": [],
+    "parity_mode": "independent_offline_vs_fresh_api",
     "hash_mismatches": [],
+    "max_prob_parity_diff": 0.0,
+    "max_duration_parity_diff": 0.0,
     "max_parity_diff": 0.0,
+    "live_chaos_probe_passed": true,
     "chaos_scorecard_16_16": true
   },
   "feature_contract_audit": {
@@ -347,8 +351,8 @@
   },
   "latency": {
     "total_batch_rows": 4119,
-    "end_to_end_ms": 341.58,
-    "ms_per_row": 0.0829
+    "end_to_end_ms": 278.53,
+    "ms_per_row": 0.0676
   },
   "moving_block_bootstrap": {
     "method": "moving_block_bootstrap",

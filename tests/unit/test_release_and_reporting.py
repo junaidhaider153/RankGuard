@@ -527,8 +527,26 @@ def test_evaluate_frozen_split_and_release_fast_synthetic(tmp_path: Path) -> Non
     fm_p = tmp_path / "freeze_manifest.json"
     write_json_lf(fm_p, fm)
 
+    from rankguard.config import write_text_lf
+
     sc_p = tmp_path / "chaos_scorecard.md"
-    sc_p.write_text("# Scorecard\n16/16 passed\n", encoding="utf-8")
+    sc_lines = [
+        "# Scorecard",
+        "| ID | Drill | Category | Fix Helped | Outcome | Impact Summary |",
+        "| :---: | :--- | :--- | :---: | :---: | :--- |",
+        *[f"| D{i:02d} | Drill {i} | synthetic | Yes | **PASS** | ok |" for i in range(1, 17)],
+    ]
+    write_text_lf(sc_p, "\n".join(sc_lines) + "\n")
+    write_json_lf(
+        tmp_path / "chaos_scorecard.json",
+        {
+            "schema_version": "chaos_scorecard_v1",
+            "total_drills": 16,
+            "passed_drills": 16,
+            "scorecard_md_sha256": sha256_file(sc_p),
+            "drills": [{"drill_id": f"D{i:02d}", "outcome_status": "PASS"} for i in range(1, 17)],
+        },
+    )
 
     # 1. Rehearsal on policy_validation leaves zero access logs
     rehearsal = evaluate_frozen_split(
@@ -849,3 +867,83 @@ def test_v090_drill_only_metadata_and_production_block(tmp_path: Path) -> None:
     cli_res = runner.invoke(cli_app, ["rollback", "--to-version", "v0.9.0"])
     assert cli_res.exit_code != 0
     assert "drill_only_blocked" in cli_res.output
+
+
+@pytest.mark.req("FEAT-005", "SVC-008", "OPS-008")
+@pytest.mark.needs_data
+def test_p12_non_circular_parity_and_non_static_chaos_verification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P1-2: Parity compares offline disk pipeline vs fresh API; forged chaos text is rejected."""
+    from rankguard.config import write_json_lf, write_text_lf
+    from rankguard.predict import sha256_file
+    from rankguard.reporting import compute_operational_parity_failures
+
+    cfg, pol_cfg = load_configs()
+    dev_df = load_dev_data(cfg)
+    p0, p1 = cfg.splits.partitions.policy_validation
+    probe_df = dev_df.iloc[p0 : min(p0 + 10, p1)].copy()
+    root = get_repo_root()
+
+    mgr = BundleManager(bundles_root=root / "artifacts", bank_cfg=cfg, policy_cfg=pol_cfg)
+    assert mgr.load("v1.0.2")
+    fm = json.loads(
+        (root / "artifacts" / "v1.0.2" / "freeze_manifest.json").read_text(encoding="utf-8")
+    )
+
+    ok_audit = compute_operational_parity_failures(
+        mgr, probe_df, fm, cfg, scorecard_path=root / "reports" / "chaos_scorecard.md"
+    )
+    assert ok_audit["hard_failures"] == 0, ok_audit
+    assert ok_audit["parity_mode"] == "independent_offline_vs_fresh_api"
+    assert ok_audit["live_chaos_probe_passed"] is True
+    assert ok_audit["chaos_scorecard_16_16"] is True
+
+    # Naive prose "16/16" without companion JSON + 16 D01..D16 rows must fail
+    fake_sc = tmp_path / "chaos_scorecard.md"
+    write_text_lf(fake_sc, "# Fake Scorecard\n16/16 passed\n")
+    fake_audit = compute_operational_parity_failures(mgr, probe_df, fm, cfg, scorecard_path=fake_sc)
+    assert fake_audit["chaos_scorecard_16_16"] is False
+    assert "chaos_scorecard_json_missing" in fake_audit["failures"]
+
+    # Tampering 1 byte of chaos_scorecard.md vs chaos_scorecard.json hash must fail
+    write_text_lf(
+        fake_sc,
+        "\n".join([f"| D{i:02d} | d | cat | Yes | **PASS** | ok |" for i in range(1, 17)]) + "\n",
+    )
+    write_json_lf(
+        tmp_path / "chaos_scorecard.json",
+        {
+            "total_drills": 16,
+            "passed_drills": 16,
+            "scorecard_md_sha256": sha256_file(fake_sc),
+            "drills": [{"drill_id": f"D{i:02d}", "outcome_status": "PASS"} for i in range(1, 17)],
+        },
+    )
+    assert (
+        compute_operational_parity_failures(mgr, probe_df, fm, cfg, scorecard_path=fake_sc)[
+            "chaos_scorecard_16_16"
+        ]
+        is True
+    )
+    write_text_lf(fake_sc, fake_sc.read_text(encoding="utf-8") + "tamper\n")
+    tamper_audit = compute_operational_parity_failures(
+        mgr, probe_df, fm, cfg, scorecard_path=fake_sc
+    )
+    assert tamper_audit["chaos_scorecard_16_16"] is False
+    assert "chaos_scorecard_verification_failed" in tamper_audit["failures"]
+
+    # Perturbed API scorer vs genuine offline disk pipeline must trigger non-zero parity failure
+    from rankguard import predict as rg_predict
+
+    orig_bias = rg_predict.apply_bias_handling
+
+    def _shifted_bias(*args: Any, **kwargs: Any) -> Any:
+        return orig_bias(*args, **kwargs) + 2.5
+
+    monkeypatch.setattr(rg_predict, "apply_bias_handling", _shifted_bias)
+    bad_parity = compute_operational_parity_failures(
+        mgr, probe_df, fm, cfg, scorecard_path=root / "reports" / "chaos_scorecard.md"
+    )
+    assert bad_parity["hard_failures"] >= 1
+    assert any(f.startswith("parity_diff_") for f in bad_parity["failures"])

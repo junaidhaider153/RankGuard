@@ -1,0 +1,127 @@
+{
+  "schema_version": "chaos_scorecard_v1",
+  "seed": 42,
+  "bundle_version": "v1.0.2",
+  "total_drills": 16,
+  "passed_drills": 16,
+  "non_helpful_fixes": [
+    "D05",
+    "D11"
+  ],
+  "scorecard_md_sha256": "fc65c65b2ffe62be2735de90419a6d56c562b918e1abb9874729df4444b6ed77",
+  "incident_log_sha256": "1a6f7dc14fee6aa7606daca3add28d2b78d7886f5380f6c446c085e70ccb5361",
+  "drills": [
+    {
+      "drill_id": "D01",
+      "drill_name": "5% injected missing values",
+      "category": "dirty_inputs",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D02",
+      "drill_name": "Unseen categorical levels",
+      "category": "dirty_inputs",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D03",
+      "drill_name": "Broken schema (missing, extra, forbidden)",
+      "category": "dirty_inputs",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D04",
+      "drill_name": "Wrong types, ranges, non-finite, and invalid shape",
+      "category": "dirty_inputs",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D05",
+      "drill_name": "pdays=999 sentinel mistake vs decomposition",
+      "category": "dirty_inputs",
+      "fix_helped": false,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D06",
+      "drill_name": "Duplicate record_id in batch",
+      "category": "dirty_inputs",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D07",
+      "drill_name": "Shuffled input column order",
+      "category": "dirty_inputs",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D08",
+      "drill_name": "Extreme valid inputs (old age, rare levels, high history)",
+      "category": "dirty_inputs",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D09",
+      "drill_name": "5% training label noise (clean policy_validation)",
+      "category": "modeling_runtime",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D10",
+      "drill_name": "Seeded prevalence shift (20% positive batch)",
+      "category": "modeling_runtime",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D11",
+      "drill_name": "Covariate shift (20% job -> unknown)",
+      "category": "modeling_runtime",
+      "fix_helped": false,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D12",
+      "drill_name": "Duration leakage trap + production exclusion",
+      "category": "modeling_runtime",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D13",
+      "drill_name": "Overfitting deep tree vs regularized tree",
+      "category": "modeling_runtime",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D14",
+      "drill_name": "Invalid hyperparameter + corrupt artifact readiness 503",
+      "category": "modeling_runtime",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D15",
+      "drill_name": "CPU resource pressure (max 1,000-row batch)",
+      "category": "modeling_runtime",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D16",
+      "drill_name": "Delayed-label replay & natural drift",
+      "category": "modeling_runtime",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    }
+  ]
+}
