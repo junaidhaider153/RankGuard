@@ -1,43 +1,65 @@
 # RankGuard
 
-CPU-only, policy-aware tabular-ML engine: leakage-safe temporal splits, held-out probability calibration, capacity-constrained ranking, workload regression, 16 seeded failure drills, three-layer drift monitoring and hash-verified, rollback-able model bundles.
+CPU-only, policy-aware tabular-ML engine: leakage-safe temporal splits, held-out probability calibration, capacity-constrained ranking, workload regression, 16 seeded failure drills, three-layer drift monitoring, and hash-verified, rollback-able model bundles.  
 Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering Capstone, UCI Bank Marketing).
 
-> **Status:** planning complete (docs v1.3, see `CHANGELOG.md`), implementation not started. Next step: Phase 1 in `ANTIGRAVITY_MASTER_PROMPT.md`.
+> **Status:** Phases 1–7 **implemented** (`v1.0.1` candidate freeze under `ADR-019`; `16/16` chaos drills pass; `policy_validation [28831, 32950)` rehearsal pass; `87/87` SRS IDs mapped). **Sealed final test `[32950, 41188)` remains untouched `[PENDING FINAL-TEST SIGN-OFF]`** pending completion of `S-16`–`S-18`. See `PROVENANCE.md`, `docs/VERSIONING.md`, and `CHANGELOG.md`.
 
 ## Start here
-1. `docs/DATASET_ANALYSIS.md` — measured findings that shape the project (read first).
-2. `ANTIGRAVITY_MASTER_PROMPT.md` — paste Part A, then one phase prompt at a time.
-3. `AGENTS.md` + `.agents/rules/` — rules Antigravity loads automatically.
+1. `docs/DATASET_ANALYSIS.md` — measured dataset & shift findings that govern feature/split design.
+2. `reports/FINAL_REPORT.md` & `docs/MODEL_CARD.md` — technical report skeleton and GOV-005 model card (`v1.0.1`).
+3. `AGENTS.md` + `.agents/rules/` — non-negotiable leakage, split, and sealed-test rules.
 
 ## Documents
 | File | Purpose |
 | :--- | :--- |
-| `docs/SRS.md` | Numbered requirements + rubric traceability |
+| `docs/SRS.md` & `docs/traceability_matrix.md` | Numbered requirements + automated `@pytest.mark.req` / waiver traceability (`87/87`) |
 | `docs/PRD.md` | Product scope, personas, release gates, backlog |
-| `docs/TRD.md` | Exact contracts, formulas, pinned stack, tests |
-| `docs/TDD.md` | Module design, bundle, phases |
+| `docs/TRD.md` & `docs/TDD.md` | Exact contracts, formulas, pinned stack, module & bundle architecture |
 | `docs/ARCHITECTURE.md` | Context, split timeline, flows, freeze state machine |
-| `docs/ROADMAP.md` | Phases, hours, exit gates, risks, cut list |
+| `docs/ROADMAP.md` | Phases, exit gates, risks, cut list |
 | `docs/availability_contract.md` | Column-by-column as-of contract + measured addenda |
-| `docs/decision_log.md` | ADR-001–013 (005–013 *Proposed* — confirm, then Accept) |
-| `docs/RESEARCH_NOTES.md` | What was verified, and what is not |
-| `deploy/vercel/` | Optional, **unverified** Phase 8 draft |
+| `docs/decision_log.md` | Accepted engineering records **`ADR-001`–`ADR-019`** + 5 Phase-2 hypotheses (`H1`–`H5`) |
+| `docs/MODEL_CARD.md` | GOV-005 model card (`v1.0.1`), limitations, proxy review, pre-committed D-4 statements |
+| `docs/RUNBOOK.md` | Monitoring alert matrix, manual-only retraining policy, rollback & telemetry cleanup SOPs |
+| `docs/THREAT_MODEL.md` | Pickle/joblib deserialization trust boundary, SHA-256 verification, API bounds |
+| `docs/VERSIONING.md` | Five version namespaces (`package 1.0.0`, bundles `v0.9.0`/`v1.0.0`/`v1.0.1`, schema, policy, docs) |
+| `docs/REPRODUCTION_LOG.md` | NFR-003 clean CPU / Colab parity reproduction procedure & evidence |
+| `reports/FINAL_REPORT.md` | 8–12 page technical handover report (`Section 7 [PENDING FINAL-TEST SIGN-OFF]`) |
+| `PROVENANCE.md` | Immutable `pre-final-test` Git baseline tag (`086f699`) & manifest hashes |
+| `deploy/vercel/` | Optional, **unverified** Phase 8 UI draft (deferred per `ADR-013`) |
 
-## Setup (after Phase 1 creates the package)
+## Quickstart & Local Setup (`STORAGE_BACKEND=local`, zero secrets)
 ```bash
+# Linux / macOS
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
-rankguard acquire            # downloads + SHA-256 verifies bank-additional-full.csv (manual fallback supported)
-pytest tests/unit tests/integration
+
+# Windows PowerShell
+py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt; pip install -e .
 ```
-The official file belongs at `data/raw/bank-additional-full.csv` (git-ignored). Expected SHA-256: `74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8`.
 
-## Planning scripts (throwaway)
-`scripts/preview/01_dev_audit.py` and `02_forward_fold_spike.py` regenerate `reports/preview/*`. They profile **development rows only**; Phase 2 replaces them with package code.
+### Verification & Common Commands
+```bash
+rankguard acquire                                          # downloads, SHA-256 verifies & isolates [32950, 41188)
+python scripts/check_consistency.py                        # configs, pins, splits, notebook list, ADR/SRS integrity
+ruff check src tests && ruff format --check src tests      # lint & formatting
+mypy src                                                   # strict static typing
+pytest tests/unit tests/integration -m "not final_test"    # unit + integration tests (never opens final_test)
+rankguard score-batch --input <csv> --output <csv>         # CLI scoring on v1.0.1
+uvicorn rankguard.api:create_app --factory --port 8000     # FastAPI service (/health, /predict, /predict-batch)
+make handover                                              # cross-platform ZIP with binaries & SHA-256 checksums
+```
+The official raw file belongs at `data/raw/bank-additional-full.csv` (git-ignored and removed post-acquisition per `.agents/rules/sealed-data-lock.md`). Expected SHA-256: `74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8`.
 
-## Limits
-Propensity is not uplift; economics are invented teaching assumptions; the data has no customer ID, full timestamp or label-maturity date. Under default teaching economics (`value = 100`, `cost = 5`, break-even `p > 0.05`), `99.83%` of `policy_validation` rows clear break-even so **20% capacity—not EV—is the operative constraint** (`expected_value_capped_20pct == capacity_only_20pct`); moreover, `/predict-batch` caps batches at `1,000` rows per request so served batch selection achieves `10,985.0` (`lift = 1.5298`) across sequential 1,000-row chunks vs. `11,985.0` (`lift = 1.6311`) when pooled across all 4,119 rows. Data: Moro, Rita & Cortez (2014), UCI, DOI 10.24432/C5K306, CC BY 4.0.
+## Planning scripts (read-only historical diagnostics)
+`scripts/preview/01_dev_audit.py` and `02_forward_fold_spike.py` inspect **development rows only** (`reports/preview/*`). All production preprocessing, modeling, policy, monitoring, and evaluation logic lives in `src/rankguard/`.
+
+## Limits & Measured Findings
+- **Signal Gate G0:** Under pre-registered Set `A_no_regime`, forward-fold AP lies inside the random null band (`NO_DETECTABLE_SIGNAL`, `null_mean = 0.059657`, `null_sd = 0.002324`), so ranking comparisons across base learners are labelled `"unsupported"`.
+- **Propensity != Uplift & Teaching Economics:** Economics (`value = 100`, `cost = 5`, break-even `p > 0.05`) are invented teaching assumptions. In `policy_validation [28831, 32950)`, `99.83%` of rows clear break-even so **20% capacity—not EV—is the operative constraint** (`expected_value_capped_20pct == capacity_only_20pct`); moreover, `/predict-batch` caps requests at `1,000` rows per batch so sequential chunked selection achieves `10,985.0` (`lift = 1.5298`) vs `11,985.0` (`lift = 1.6311`) when pooled across all `4,119` rows.
+- Data citation: Moro, Rita & Cortez (2014), UCI, DOI `10.24432/C5K306`, CC BY 4.0.
 
 ## InvoZone Rubric Handover Map (Brief p. 23)
 | Brief Path / Artifact | RankGuard Location |
@@ -45,10 +67,10 @@ Propensity is not uplift; economics are invented teaching assumptions; the data 
 | `README.md` | `README.md` |
 | `requirements.txt`; `config.yaml` | `requirements.txt`; `configs/bank_marketing.yaml` & `configs/policy_default.yaml` |
 | `data_manifest.json`; `split_manifest.json` | `data/manifests/data_manifest.json`; `data/manifests/split_manifest.json` |
-| `notebooks/` (numbered: acquisition/audit, modeling, regression, unsupervised, incident, monitoring) | `00_colab_bootstrap` · `01_acquire_and_audit` · `02_modeling_calibration_policy` · `03_regression_lab` · `04_unsupervised_lab` · `05_incident_drills` · `06_monitoring_and_rollback` · `07_frozen_final_evaluation` (`.ipynb`) |
+| `notebooks/` (numbered: acquisition/audit, modeling, regression, unsupervised, incident, monitoring, final evaluation) | `00_colab_bootstrap` · `01_acquire_and_audit` · `02_modeling_calibration_policy` · `03_regression_lab` · `04_unsupervised_lab` · `05_incident_drills` · `06_monitoring_and_rollback` · `07_frozen_final_evaluation` (`.ipynb`; `07` unexecuted pending sign-off) |
 | `src/`; `tests/` | `src/rankguard/`; `tests/{unit,integration,smoke}/` |
-| `artifacts/` | `artifacts/v1.0.0/` (manifests committed; binaries bundled via `make handover`) |
-| `reports/`; `predictions/`; `docs/` | `reports/`; `predictions/`; `docs/` |
+| `artifacts/` | `artifacts/v1.0.1/` (active candidate), `artifacts/v1.0.0/` (baseline freeze), `artifacts/v0.9.0/` (rollback drill); manifests committed, binaries bundled via `make handover` |
+| `reports/`; `predictions/`; `docs/` | `reports/` (`FINAL_REPORT.md`, `chaos_scorecard.md`, `rehearsal_metrics.json`, ...); `predictions/`; `docs/` (`MODEL_CARD.md`, `RUNBOOK.md`, `VERSIONING.md`, `THREAT_MODEL.md`, `decision_log.md`, ...) |
 
 ## License & Data Attribution
 - **Code:** MIT License (`LICENSE`).

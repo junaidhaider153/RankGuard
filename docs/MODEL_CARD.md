@@ -1,0 +1,97 @@
+# RankGuard Model Card — Campaign Intelligence (`v1.0.1`)
+
+> **Governance Standard:** SRS `GOV-005` | **Candidate Bundle:** `v1.0.1` (measurement-only re-freeze of `v1.0.0`, ADR-019) | **Baseline Tag:** `pre-final-test` (`086f699`)  
+> **Sealed Final Test Status:** **`[PENDING FINAL-TEST SIGN-OFF]`** — Rows `[32950, 41188)` have **not** been opened, scored, or summarized. Metrics below are strictly from development blocks `[0, 32950)`.
+
+---
+
+## 1. Model Details
+
+| Field | Specification |
+| :--- | :--- |
+| **System / Blueprint** | RankGuard / Campaign Intelligence (UCI Bank Marketing term-deposit outreach) |
+| **Active Candidate Version** | `v1.0.1` (`freeze_manifest_sha256`: `26fd0a8e3efe5bf2e3aa13b4d029464390fb1bbd392fd97476f4ed5b06f0907a`) |
+| **Primary Classifier** | `LogisticRegression(C=0.1, class_weight=None)` wrapped in `SimpleImputer(median, keep_empty_features=True)` + `StandardScaler` + `OneHotEncoder(handle_unknown="ignore")` (`ADR-014`, `ADR-015`) |
+| **Probability Calibrator** | `CalibratedClassifierCV(FrozenEstimator(clf), method="sigmoid")` fitted strictly on `calibration [24712, 28831)` (`ADR-016`) |
+| **Feature Contract** | `schema_v1.0.0` — Set **`A_no_regime`** (`10` raw inputs: `age`, `pdays`, `previous`, `job`, `marital`, `education`, `default`, `housing`, `loan`, `poutcome`; `derived`: `has_prior_contact`, `pdays_clean`). Forbidden: `y`, `record_id`, `duration`, `campaign`, and Set B macro series (`ADR-009`) |
+| **Decision Policy** | `policy_v1.0.0` — `expected_value_capped` at `20%` capacity (`value = 100`, `cost = 5`, deterministic ascending `record_id` tie-break, `N < 5 -> 0` calls) (`ADR-017`) |
+| **Companion Lab A (Workload)** | `Ridge` on `log1p(duration)` using Set `A_no_regime` inputs + training-fitted `duan_smearing` (`factor = 1.47103`) + `30.0 s` post-call handling constant (`ADR-011`) |
+| **Companion Lab B (Anomalies)** | Non-blocking `IsolationForest(n_estimators=100)` over `OrdinalEncoder(unknown_value=-1)` Set A inputs at `0.02` training quantile (`score_samples <= -0.61672`) (`ADR-018`) |
+| **Runtime Environment** | CPU-only (`n_jobs <= 2`), Python `3.12.14`, `scikit-learn==1.9.1`, `numpy==2.5.4`, `pandas==3.0.6`, `scipy==1.18.1`, `joblib==1.6.0` |
+
+---
+
+## 2. Intended Use & Out-of-Scope Boundaries
+
+- **Intended Use:** Prioritize top-20% outbound telemarketing call queues per campaign batch under constrained call-center capacity, estimate aggregate handling-time workload in staff minutes, and surface non-blocking drift/anomaly warnings.
+- **Out-of-Scope / Prohibited Uses:**
+  - Not a **causal uplift model** (ranks estimated subscription propensity under historical contact policies, not treatment effect `P(y|contact) - P(y|no_contact)`).
+  - Never includes post-call `duration` (`LEAKAGE DEMO - DO NOT DEPLOY` quarantined only; inflates forward-fold AP `9.28x` from `0.052929` to `0.491294`).
+  - Never intended for automated credit rejection, pricing discrimination, or decisions on sensitive demographics without human review (`age` and `marital` show selection-rate disparity under campaign shift; see Section 6).
+
+---
+
+## 3. Training & Development Data (`[0, 32950)`)
+
+- **Dataset:** UCI Bank Marketing (`bank-additional/bank-additional-full.csv`, SHA-256 `74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8`, `41,188 x 21` rows total; Moro, Rita & Cortez, 2014, DOI `10.24432/C5K306`, CC BY 4.0).
+- **Immutable Chronological Partitions (zero shuffling/stratification):**
+  - `train [0, 24712)`: `24,712` rows, `1,188` positives (**`4.81%`** prevalence), only `130` rows (`0.526%`) with `previous > 0`.
+  - `calibration [24712, 28831)`: `4,119` rows, `418` positives (**`10.15%`** prevalence), `21.17%` (`872`) with `previous > 0`.
+  - `policy_validation [28831, 32950)`: `4,119` rows, `494` positives (**`11.99%`** prevalence), `30.91%` (`1,273`) with `previous > 0`.
+  - `final_test [32950, 41188)`: **`[PENDING FINAL-TEST SIGN-OFF]`** (sealed external holdout; untouched).
+- **Severe Non-Stationarity:** Adversarial AUC separating `train` vs later blocks reaches `0.9998` / `0.9972` with regime features (`month`, `day_of_week`, `contact`) and `0.68-0.76` on Set `A_no_regime`.
+
+---
+
+## 4. Quantitative Performance (Development & Rehearsal Artifacts Only)
+
+### 4.1 Training Forward-Fold Signal Gate G0 (`reports/phase3_baseline_report.json`)
+- **Random Null Reference (300 draws, seed `2026`):** `null_mean = 0.059657`, `null_sd = 0.002324`, `null_p95 = 0.063681`.
+- **Fold Prevalences:** `[0.054445, 0.060563, 0.059135]`.
+- **Verdict Across All Candidates (72 bounded tuning fits + 6 baselines):** **`NO_DETECTABLE_SIGNAL` (`ranking_claims_label = "unsupported"`)**. Selected `LogisticRegression(C=0.1, class_weight=None)` via ADR-010 simplicity tie-break (`mean_ap = 0.061392`, fold APs `[0.055450, 0.065911, 0.062817]`, `sd_across_seeds = 0.0`).
+
+### 4.2 Calibration & Policy Rehearsal on `v1.0.1` (`reports/rehearsal_metrics.json`, `policy_validation [28831, 32950)`)
+
+| Metric | Value on `policy_validation` (`4,119` rows) | Baseline / Note |
+| :--- | :---: | :--- |
+| **Average Precision (AP)** | `0.180146` (`95%` MBB CI: `[0.133117, 0.239373]`) | Random AP at `11.99%` prevalence: `0.119932` |
+| **ROC-AUC** | `0.576686` | `0.500` random |
+| **Brier Score (Calibrated vs Raw)** | **`0.106312`** vs `0.112520` raw | `95%` MBB CI: `[0.072958, 0.153421]` |
+| **Log-Loss (Calibrated vs Raw)** | **`0.368972`** vs `0.417830` raw | Sigmoid intercept shift from `4.81%` to `10.15%` cal rate |
+| **Policy @ 20% Capacity (`K = 823`)** | `TP = 161`, `Precision = 19.56%`, `Recall = 32.59%`, **`Lift = 1.6311x`** (`95%` CI: `[1.3935, 1.8782]`) | Random 20%: `Lift = 1.0`, `Offline Value = 5,755.41` |
+| **Offline Value @ 20% Capacity** | **`11,985.0`** (pooled 1,000-row API batches: `10,985.0`, `lift = 1.5298`) | Random 20%: `5,755.41`; `Call None`: `0.0`; `p >= 0.50`: `1,030.0` (`K=34`) |
+| **Lab A Workload (`policy_validation`)** | MAE `185.7315 s`, **`Total Bias = -2.42%`** (`20,230.58` vs `20,681.22` actual min) | Unadjusted `ridge_log1p` bias: `-33.78%` |
+| **Pre-Flight Audits (`rehearsal`)** | `hard_failures = 0`, `max_parity_diff = 0.0`, `feature_contract = True`, `slice_collapse = True` | Moving-block bootstrap (`block=200`, **`2,000` resamples**) |
+
+### 4.3 Sealed Final Test (`final_test [32950, 41188)`)
+- **`reports/final_metrics.json`:** `[PENDING FINAL-TEST SIGN-OFF]`
+- **`reports/release_decision.json`:** `[PENDING FINAL-TEST SIGN-OFF]`
+
+---
+
+## 5. Key Limitations, Caveats & Operational Risks
+
+1. **EV Gate Is Vacuous Under Default Unit Economics (`ADR-017`):** With `value = 100`, `cost = 5` (`p > 0.05` break-even), `4,112 / 4,119` rows (`99.83%`) clear `EV > 0`, making `expected_value_capped_20pct == capacity_only_20pct` (`823` rows). EV filtering only binds when `cost / value >= 0.12`.
+2. **History Blindness in Training Weights:** Because `previous > 0` occurs in only `0.526%` (`130 / 24,712`) of training rows, L2-regularized weights rely heavily on demographics/job/unknowns; permutation importance vs native L2 rank correlation on `policy_validation` is `-0.20` as post-training campaign waves shift toward prior contacts (`30.91%`).
+3. **Calibrator Intercept Drift Risk:** Sigmoid calibration corrects `4.81% -> 10.15%`, leaving `mean_calibrated_probability = 0.1053` vs `0.1199` observed in `policy_validation`. Any larger prevalence swing in `final_test` or production triggers `docs/RUNBOOK.md` Brier/drift escalation.
+4. **Lab A Temporal Caveat:** `ridge_log1p + duan_smearing` (`factor = 1.47103`) achieved `-2.42%` bias on `policy_validation`, selected using dev-block validation only (`calibration` unused); residual skew can still widen error on atypical campaign periods.
+5. **Serving Batch Cap Effect:** Because `/predict-batch` enforces `<= 1,000` rows per request and applies the `20%` quota per batch, sequential API scoring yields `10,985.0` offline value (`lift = 1.5298`) vs `11,985.0` (`lift = 1.6311`) when pooled across all `4,119` rows.
+
+---
+
+## 6. Ethical, Proxy & Fairness Review (`reports/rehearsal_metrics.json`)
+
+- **No PII:** Dataset contains zero names, IDs, addresses, phone numbers, or synthetic PII (`record_id` is row index only).
+- **Proxy / Slice Behavior on `policy_validation`:** Zero well-supported (`!weak_evidence`, `selected_count >= 20`) slices collapsed below `within_slice_lift = 0.5`. However, `age` (`<30`: selection rate `56.15%`, observed rate `19.25%`; `30-50`: `15.55%` / `9.42%`; `>50`: `11.26%` / `20.39%`) and `marital` (`single`: `35.73%`; `married`: `14.20%`; `divorced`: `7.12%`) show material selection-rate variation correlated with retiree/student job tags and temporal waves. `marital=unknown` (`n=13`, `0` positives) is flagged `weak_evidence=True`. Human governance is required before expanding scope beyond benign campaign contact prioritization.
+
+---
+
+## 7. Pre-Committed Decision D-4 (`NO-GO` Communication Contingency)
+
+Committed verbatim **prior to opening `[32950, 41188)`** so results are never re-framed post-hoc if `v1.0.1` fails any pre-registered gate:
+
+- **Rubric-facing statement (verbatim D-4):**
+  > Under pre-registered chronological splitting (`train [0, 24712)` -> `calibration [24712, 28831)` -> `policy_validation [28831, 32950)` -> single-touch `final_test [32950, 41188)`), `NO_DETECTABLE_SIGNAL` on training forward folds, severe non-stationary regime shift (`4.81%` -> `11.99%` dev prevalence; `0.5%` -> `30.9%` prior-contact share), and the pre-committed release gates evaluated on `v1.0.1`, RankGuard issues **`NO-GO`**. No weights, splits, thresholds, or features were tuned or rescued after inspecting the holdout; the failure is caused by documented pre-call cold-start coverage limits (`99.5%` zero-history training rows) and regime shift rather than implementation leakage, satisfying pre-registered evaluation discipline (ADR-009, ADR-010, ADR-019).
+
+- **Recruiter-facing statement (verbatim D-4):**
+  > RankGuard is an end-to-end, CPU-only tabular ML decision system where pre-registered temporal validation and post-freeze governance gates intentionally prioritized integrity over inflated accuracy. When leakage-prone calendar/channel proxies and post-call `duration` are removed (`9.3x` artificial AP inflation quarantined), the training window lacks pre-call repeat-campaign signal (`NO_DETECTABLE_SIGNAL` on Signal Gate G0) to clear production release gates on held-out campaigns—so the system issues an honest `NO-GO`, catches 16/16 seeded operational/data chaos failures in shadow drills, and enforces SHA-256 bundle verification and single-click rollback rather than shipping a brittle model.
