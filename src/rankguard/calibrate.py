@@ -18,6 +18,7 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.frozen import FrozenEstimator
 
 from rankguard.config import (
+    DEFAULT_ACTIVE_ARTIFACTS_DIR,
     BankMarketingConfig,
     format_repo_path,
     get_repo_root,
@@ -29,7 +30,7 @@ from rankguard.features import resolve_feature_columns
 from rankguard.train import build_candidate_pipeline
 from rankguard.validation import assert_no_final_test_rows
 
-DEFAULT_ARTIFACTS_DIR = Path("artifacts/v1.0.0")
+DEFAULT_ARTIFACTS_DIR = DEFAULT_ACTIVE_ARTIFACTS_DIR
 DEFAULT_FIGURES_DIR = Path("reports/figures")
 
 

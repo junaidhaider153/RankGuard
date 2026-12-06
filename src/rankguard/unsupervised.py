@@ -23,6 +23,7 @@ from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.pipeline import Pipeline
 
 from rankguard.config import (
+    DEFAULT_ACTIVE_ARTIFACTS_DIR,
     BankMarketingConfig,
     format_repo_path,
     get_repo_root,
@@ -37,7 +38,7 @@ from rankguard.features import (
 )
 from rankguard.validation import assert_no_final_test_rows
 
-DEFAULT_ARTIFACTS_DIR = Path("artifacts/v1.0.0")
+DEFAULT_ARTIFACTS_DIR = DEFAULT_ACTIVE_ARTIFACTS_DIR
 DEFAULT_FIGURES_DIR = Path("reports/figures")
 
 CLUSTER_CUSTOMER_HISTORY_COLS: tuple[str, ...] = (

@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from rankguard.config import (
+    ACTIVE_BUNDLE,
     BankMarketingConfig,
     PolicyConfig,
     get_repo_root,
@@ -401,9 +402,7 @@ class BundleManager:
     ) -> tuple[LoadedBundle | None, _BundleLoadError | None]:
         """Verify manifests, checksums, and runtime, returning an immutable `LoadedBundle`."""
         chosen_version = version or (
-            self.store.get_active_bundle_version()
-            if self.store is not None
-            else f"v{self.bank_cfg.project.version}"
+            self.store.get_active_bundle_version() if self.store is not None else ACTIVE_BUNDLE
         )
         if bundle_dir is None:
             try:

@@ -26,6 +26,7 @@ from sklearn.metrics import (
 )
 
 from rankguard.config import (
+    DEFAULT_ACTIVE_ARTIFACTS_DIR,
     BankMarketingConfig,
     PolicyConfig,
     format_repo_path,
@@ -40,7 +41,7 @@ from rankguard.features import (
 )
 from rankguard.validation import assert_no_final_test_rows
 
-DEFAULT_ARTIFACTS_DIR = Path("artifacts/v1.0.0")
+DEFAULT_ARTIFACTS_DIR = DEFAULT_ACTIVE_ARTIFACTS_DIR
 DEFAULT_FIGURES_DIR = Path("reports/figures")
 
 RETRANSFORMATION_BIAS_EXPLANATION = (

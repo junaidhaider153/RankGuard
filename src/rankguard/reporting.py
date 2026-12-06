@@ -19,6 +19,7 @@ from scipy.stats import spearmanr
 from sklearn.inspection import permutation_importance
 
 from rankguard.config import (
+    ACTIVE_BUNDLE,
     BankMarketingConfig,
     PolicyConfig,
     get_git_commit_short,
@@ -530,7 +531,7 @@ def run_dev_error_analysis(
 def create_freeze_manifest(
     *,
     bundles_root: Path | None = None,
-    version: str = "v1.0.0",
+    version: str = ACTIVE_BUNDLE,
     data_manifest_path: Path | None = None,
     split_manifest_path: Path | None = None,
     freeze_manifest_path: Path | None = None,

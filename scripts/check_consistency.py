@@ -109,7 +109,11 @@ if not trusted_p.is_file():
     err("configs/trusted_bundles.json missing")
 else:
     import hashlib as _hl, json as _json
-    tb_data = _json.loads(trusted_p.read_text(encoding="utf-8")).get("trusted_bundles", {})
+    _tb_raw = _json.loads(trusted_p.read_text(encoding="utf-8"))
+    tb_data = _tb_raw.get("trusted_bundles", {})
+    _active = _tb_raw.get("active_bundle")
+    if not _active or _active not in tb_data:
+        err(f"configs/trusted_bundles.json active_bundle={_active!r} missing from trusted_bundles")
     for ver in ("v0.9.0", "v1.0.0", "v1.0.1"):
         if ver not in tb_data:
             err(f"configs/trusted_bundles.json missing '{ver}'")

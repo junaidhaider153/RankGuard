@@ -217,3 +217,44 @@ def test_s17_repo_hygiene_paths_single_default_and_clean_source_package(tmp_path
     assert "src/rankguard/__init__.py" in names
     assert all(".venv" not in n and ".egg-info" not in n for n in names)
     assert all("telemetry.db" not in n and "sealed" not in n for n in names)
+
+
+@pytest.mark.req("GOV-004", "SVC-001", "SVC-011")
+def test_p02_all_module_defaults_match_active_bundle() -> None:
+    """P0-2: Zero stale v1.0.0 defaults; every default derives from ACTIVE_BUNDLE (v1.0.1)."""
+    import inspect
+    import json
+
+    from rankguard import (
+        calibrate,
+        policy,
+        regression,
+        reporting,
+        storage,
+        unsupervised,
+        validation,
+    )
+    from rankguard.config import ACTIVE_BUNDLE, DEFAULT_ACTIVE_ARTIFACTS_DIR
+    from rankguard.storage.local_sqlite import LocalSQLiteStore
+
+    trusted_raw = json.loads(
+        (ROOT / "configs" / "trusted_bundles.json").read_text(encoding="utf-8")
+    )
+    expected_dir = Path("artifacts") / ACTIVE_BUNDLE
+    assert ACTIVE_BUNDLE == trusted_raw["active_bundle"] == "v1.0.1"
+    assert expected_dir == DEFAULT_ACTIVE_ARTIFACTS_DIR
+    assert expected_dir / "freeze_manifest.json" == validation.DEFAULT_FREEZE_MANIFEST_PATH
+    assert calibrate.DEFAULT_ARTIFACTS_DIR == DEFAULT_ACTIVE_ARTIFACTS_DIR
+    assert policy.DEFAULT_POLICY_ARTIFACT_PATH == DEFAULT_ACTIVE_ARTIFACTS_DIR / "policy.json"
+    assert regression.DEFAULT_ARTIFACTS_DIR == DEFAULT_ACTIVE_ARTIFACTS_DIR
+    assert unsupervised.DEFAULT_ARTIFACTS_DIR == DEFAULT_ACTIVE_ARTIFACTS_DIR
+
+    sig_cf = inspect.signature(reporting.create_freeze_manifest)
+    assert sig_cf.parameters["version"].default == ACTIVE_BUNDLE
+    sig_store = inspect.signature(LocalSQLiteStore.__init__)
+    assert sig_store.parameters["default_bundle_version"].default == ACTIVE_BUNDLE
+    sig_get_store = inspect.signature(storage.get_telemetry_store)
+    assert sig_get_store.parameters["default_bundle_version"].default == ACTIVE_BUNDLE
+
+    env_text = (ROOT / ".env.example").read_text(encoding="utf-8")
+    assert f"RANKGUARD_BUNDLE_DIR=artifacts/{ACTIVE_BUNDLE}" in env_text

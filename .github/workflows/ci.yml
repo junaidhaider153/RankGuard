@@ -146,14 +146,16 @@ jobs:
           curl -fSL "$ASSET_URL" -o bundle.tar.gz
           if [ -n "$ASSET_SHA256" ]; then echo "$ASSET_SHA256  bundle.tar.gz" | sha256sum -c -; fi
           tar -xzf bundle.tar.gz -C artifacts
-          (cd artifacts/v1.0.0 && sha256sum -c checksums.sha256)
-      - name: Load verified v1.0.0 bundle in BundleManager
+          ACTIVE=$(python -c "from rankguard.config import ACTIVE_BUNDLE; print(ACTIVE_BUNDLE)")
+          (cd "artifacts/$ACTIVE" && sha256sum -c checksums.sha256)
+      - name: Load verified active bundle in BundleManager
         run: |
           python -c "
+          from rankguard.config import ACTIVE_BUNDLE
           from rankguard.predict import BundleManager
           mgr = BundleManager()
-          assert mgr.load('v1.0.0'), mgr.status_reason
+          assert mgr.load(), mgr.status_reason
           payload = mgr.health_payload()
-          assert payload['status'] == 'ready' and payload['bundle_sha256_verified'] is True
+          assert payload['status'] == 'ready' and payload['model_version'] == ACTIVE_BUNDLE and payload['bundle_sha256_verified'] is True
           print('CI bundle-smoke ready:', payload)
           "

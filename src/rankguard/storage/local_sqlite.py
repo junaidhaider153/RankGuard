@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from rankguard.config import get_repo_root
+from rankguard.config import ACTIVE_BUNDLE, get_repo_root
 
 DEFAULT_SQLITE_PATH = Path(".rankguard/telemetry.db")
 
@@ -22,7 +22,7 @@ class LocalSQLiteStore:
         self,
         db_path: Path | str | None = None,
         *,
-        default_bundle_version: str = "v1.0.0",
+        default_bundle_version: str = ACTIVE_BUNDLE,
     ) -> None:
         self.db_path = (
             Path(db_path) if db_path is not None else (get_repo_root() / DEFAULT_SQLITE_PATH)

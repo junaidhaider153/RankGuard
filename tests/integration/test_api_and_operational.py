@@ -438,3 +438,21 @@ def test_external_trust_root_rejects_consistent_sibling_manifest_tamper(
     wrong_env_mgr = BundleManager(bundles_root=tampered_root)
     assert wrong_env_mgr.load("v1.0.1") is False
     assert "trusted_freeze_mismatch" in wrong_env_mgr.status_reason
+
+
+@pytest.mark.req("SVC-001", "SVC-003", "SVC-011")
+def test_fresh_create_app_defaults_to_active_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P0-2: Fresh API service with empty telemetry store serves ACTIVE_BUNDLE (v1.0.1)."""
+    from rankguard.config import ACTIVE_BUNDLE
+
+    monkeypatch.setenv("STORAGE_BACKEND", "local")
+    monkeypatch.setenv("LOCAL_SQLITE_PATH", str(tmp_path / "fresh_telemetry.db"))
+    app = create_app()
+    client = TestClient(app)
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert payload["status"] == "ready"
+    assert payload["model_version"] == ACTIVE_BUNDLE == "v1.0.1"

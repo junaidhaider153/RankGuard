@@ -14,10 +14,14 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
-from rankguard.config import BankMarketingConfig, write_json_lf
+from rankguard.config import (
+    DEFAULT_ACTIVE_ARTIFACTS_DIR,
+    BankMarketingConfig,
+    write_json_lf,
+)
 
 DEFAULT_SPLIT_MANIFEST_PATH = Path("data/manifests/split_manifest.json")
-DEFAULT_FREEZE_MANIFEST_PATH = Path("artifacts/v1.0.0/freeze_manifest.json")
+DEFAULT_FREEZE_MANIFEST_PATH = DEFAULT_ACTIVE_ARTIFACTS_DIR / "freeze_manifest.json"
 MAX_RECORD_ID = 2**63 - 1
 MAX_CATEGORICAL_LENGTH = 64
 

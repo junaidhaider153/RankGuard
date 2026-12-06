@@ -9,7 +9,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from rankguard.config import get_repo_root, load_bank_marketing_config, load_configs
+from rankguard.config import (
+    ACTIVE_BUNDLE,
+    get_repo_root,
+    load_bank_marketing_config,
+    load_configs,
+)
 from rankguard.data import load_dev_data
 from rankguard.monitor import (
     build_monitoring_reference_stats,
@@ -385,7 +390,7 @@ def test_sqlite_hardening_fk_wal_retention_and_handover_exclusion(
     assert cleaned["deleted_prediction_logs"] == 1
     joined = store.get_joined_outcomes()
     assert len(joined) == 1 and joined[0]["prediction_id"] == "p_new"
-    assert store.get_active_bundle_version() == "v1.0.0"
+    assert store.get_active_bundle_version() == ACTIVE_BUNDLE
 
     # Unimplemented Supabase backend fails loudly
     monkeypatch.setenv("STORAGE_BACKEND", "supabase")

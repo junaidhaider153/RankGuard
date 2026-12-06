@@ -11,12 +11,15 @@ from rankguard.calibrate import (
 )
 from rankguard.chaos import run_all_chaos_drills
 from rankguard.config import (
+    ACTIVE_BUNDLE,
+    DEFAULT_ACTIVE_ARTIFACTS_DIR,
     BankMarketingConfig,
     PolicyConfig,
     get_git_commit_short,
     load_bank_marketing_config,
     load_configs,
     load_policy_config,
+    resolve_active_bundle,
     write_json_lf,
 )
 from rankguard.data import acquire_dataset, load_dev_data, load_final_test, load_partition
@@ -144,7 +147,9 @@ __version__ = "1.0.0"
 
 __all__ = [
     "__version__",
+    "ACTIVE_BUNDLE",
     "CLUSTER_CUSTOMER_HISTORY_COLS",
+    "DEFAULT_ACTIVE_ARTIFACTS_DIR",
     "DRIFT_FORMULAS",
     "LEAKAGE_STAMP",
     "RETRANSFORMATION_BIAS_EXPLANATION",
@@ -235,6 +240,7 @@ __all__ = [
     "random_baseline",
     "replay_natural_drift",
     "replay_policy_validation_against_monitoring_ref",
+    "resolve_active_bundle",
     "resolve_feature_columns",
     "roc_auc",
     "route_monitoring_alerts",

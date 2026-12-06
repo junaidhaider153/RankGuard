@@ -568,3 +568,22 @@ def format_repo_path(path: Path, root: Path | None = None) -> str:
     if resolved_path.is_relative_to(resolved_root):
         return resolved_path.relative_to(resolved_root).as_posix()
     return resolved_path.as_posix()
+
+
+def resolve_active_bundle(path: Path | None = None) -> str:
+    """Resolve the active default bundle version from `configs/trusted_bundles.json` (P0-2)."""
+    resolved = path if path is not None else get_repo_root() / DEFAULT_TRUSTED_BUNDLES_PATH
+    raw = json.loads(resolved.read_text(encoding="utf-8"))
+    bundles = raw.get("trusted_bundles", {})
+    active = raw.get("active_bundle")
+    if not isinstance(active, str) or not active.strip():
+        raise ValueError(f"Missing non-empty 'active_bundle' in {resolved}.")
+    if not isinstance(bundles, dict) or active not in bundles:
+        raise ValueError(
+            f"active_bundle '{active}' not registered in 'trusted_bundles' at {resolved}."
+        )
+    return active
+
+
+ACTIVE_BUNDLE: str = resolve_active_bundle()
+DEFAULT_ACTIVE_ARTIFACTS_DIR: Path = Path("artifacts") / ACTIVE_BUNDLE

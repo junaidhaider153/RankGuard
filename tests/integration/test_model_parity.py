@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from rankguard.api import create_app
 from rankguard.cli import app as cli_app
-from rankguard.config import get_repo_root, load_configs
+from rankguard.config import ACTIVE_BUNDLE, get_repo_root, load_configs
 from rankguard.data import load_dev_data
 from rankguard.features import resolve_feature_columns
 from rankguard.policy import select_batch
@@ -86,7 +86,7 @@ def test_bundle_direct_vs_service_and_reordered_columns_parity(tmp_path) -> None
     pd.DataFrame(records).to_csv(in_csv, index=False)
 
     store = LocalSQLiteStore(db_path=tmp_path / "cli_parity.db")
-    assert store.get_active_bundle_version() == "v1.0.0"
+    assert store.get_active_bundle_version() == ACTIVE_BUNDLE
 
     runner = CliRunner()
     res = runner.invoke(

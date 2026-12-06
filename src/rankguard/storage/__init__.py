@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from rankguard.config import ACTIVE_BUNDLE
 from rankguard.storage.base import TelemetryStore
 from rankguard.storage.local_sqlite import LocalSQLiteStore
 
@@ -12,7 +13,7 @@ from rankguard.storage.local_sqlite import LocalSQLiteStore
 def get_telemetry_store(
     *,
     db_path: Path | str | None = None,
-    default_bundle_version: str = "v1.0.0",
+    default_bundle_version: str = ACTIVE_BUNDLE,
 ) -> TelemetryStore:
     """Instantiate configured telemetry store (`STORAGE_BACKEND=local`)."""
     backend = os.environ.get("STORAGE_BACKEND", "local").strip().lower()

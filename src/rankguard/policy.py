@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from rankguard.config import (
+    DEFAULT_ACTIVE_ARTIFACTS_DIR,
     BankMarketingConfig,
     PolicyConfig,
     format_repo_path,
@@ -28,7 +29,7 @@ from rankguard.evaluate import binary_target
 from rankguard.validation import assert_no_final_test_rows
 
 PolicyRule = Literal["fixed_threshold", "capacity_only", "expected_value_capped"]
-DEFAULT_POLICY_ARTIFACT_PATH = Path("artifacts/v1.0.0/policy.json")
+DEFAULT_POLICY_ARTIFACT_PATH = DEFAULT_ACTIVE_ARTIFACTS_DIR / "policy.json"
 DEFAULT_QUEUE_CSV_PATH = Path("predictions/policy_val_ranked_queue.csv")
 DEFAULT_FIGURES_DIR = Path("reports/figures")
 

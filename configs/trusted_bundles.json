@@ -1,5 +1,6 @@
 {
   "schema_version": "trusted_bundles_v1",
+  "active_bundle": "v1.0.1",
   "trusted_bundles": {
     "v0.9.0": {
       "freeze_manifest_file_sha256": "19f208d715aa0590639f29ce99ab5bd704b52e980e889e1f3a64540639c75757",
