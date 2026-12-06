@@ -148,11 +148,14 @@ Evaluated identically via `evaluate_frozen_split(split="final_test", ...)` and `
 - **`LIMITED PILOT`:** `ap_ci_lower > random_ap` AND `chunked_lift@20%_ci_lower > 1.0` AND zero hard/contract/slice failures, when `chunked_value_uplift_over_random <= 0.0` or `brier_skill_score <= 0.0`.
 - **`NO-GO`:** Triggered automatically by any hard operational/parity failure, feature-contract breach, severe slice collapse (`!weak_evidence`, `selected >= 20`, `within_lift < 0.5`), or failing ranking/signal gate (`ap_ci_lower <= random_ap` or `chunked_lift@20%_ci_lower <= 1.0`).
 
-### Pre-Committed Decision D-4 (`NO-GO` Communication Contingency)
-Committed verbatim **prior to opening `[32950, 41188)`** so results are never re-framed post-hoc if `v1.0.2` fails any pre-registered gate (scheduled for D-6 tri-state replacement in `P1-4`):
+### Pre-Committed Decision D-6 (Conditional Outcome Templates)
+Recorded verbatim **prior to opening `[32950, 41188)`** (replacing `D-4` so each gate branch uses its pre-committed wording without pre-judging the sealed holdout):
 
-- **Rubric-facing statement (verbatim D-4):**
-  > Under pre-registered chronological splitting (`train [0, 24712)` -> `calibration [24712, 28831)` -> `policy_validation [28831, 32950)` -> single-touch `final_test [32950, 41188)`), `NO_DETECTABLE_SIGNAL` on training forward folds, severe non-stationary regime shift (`4.81%` -> `11.99%` dev prevalence; `0.5%` -> `30.9%` prior-contact share), and the pre-committed release gates evaluated on `v1.0.1`, RankGuard issues **`NO-GO`**. No weights, splits, thresholds, or features were tuned or rescued after inspecting the holdout; the failure is caused by documented pre-call cold-start coverage limits (`99.5%` zero-history training rows) and regime shift rather than implementation leakage, satisfying pre-registered evaluation discipline (ADR-009, ADR-010, ADR-019).
+- **If `GO`:**
+  > RankGuard evaluated the frozen `v1.0.2` model against pre-registered release gates on the single-touch sealed holdout and issued a `GO` decision. The model cleared chunked lift, value uplift over random, Brier skill score, and zero hard operational/parity/contract failures, and is approved for controlled rollout under active drift monitoring.
 
-- **Recruiter-facing statement (verbatim D-4):**
-  > RankGuard is an end-to-end, CPU-only tabular ML decision system where pre-registered temporal validation and post-freeze governance gates intentionally prioritized integrity over inflated accuracy. When leakage-prone calendar/channel proxies and post-call `duration` are removed (`9.3x` artificial AP inflation quarantined), the training window lacks pre-call repeat-campaign signal (`NO_DETECTABLE_SIGNAL` on Signal Gate G0) to clear production release gates on held-out campaigns—so the system issues an honest `NO-GO`, catches 16/16 seeded operational/data chaos failures in shadow drills, and enforces SHA-256 bundle verification and single-click rollback rather than shipping a brittle model.
+- **If `LIMITED PILOT`:**
+  > RankGuard evaluated the frozen `v1.0.2` model on the single-touch sealed holdout and issued a `LIMITED PILOT` decision. While ranking lift exceeded random with zero hard failures, value uplift or calibration stability did not clear full-release thresholds; deployment is restricted to a time-boxed pilot with recalibration monitoring.
+
+- **If `NO-GO`:**
+  > RankGuard evaluated the frozen `v1.0.2` model on the single-touch sealed holdout and issued a `NO-GO` decision. Consistent with development Signal Gate G0 (`NO_DETECTABLE_SIGNAL`) and documented temporal regime shift in prior contacts, the model failed pre-registered release gates; the release-gating pipeline worked as designed by blocking unverified deployment.

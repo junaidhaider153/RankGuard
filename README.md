@@ -3,11 +3,11 @@
 CPU-only, policy-aware tabular-ML engine: leakage-safe temporal splits, held-out probability calibration, capacity-constrained ranking, workload regression, 16 seeded failure drills, three-layer drift monitoring, and hash-verified, rollback-able model bundles.  
 Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering Capstone, UCI Bank Marketing).
 
-> **Status:** Phases 1–7 **implemented** (`v1.0.1` candidate freeze under `ADR-019`; `16/16` chaos drills pass; `policy_validation [28831, 32950)` rehearsal pass; `87/87` SRS IDs mapped). **Sealed final test `[32950, 41188)` remains untouched `[PENDING FINAL-TEST SIGN-OFF]`** pending completion of `S-16`–`S-18`. See `PROVENANCE.md`, `docs/VERSIONING.md`, and `CHANGELOG.md`.
+> **Status:** Phases 1–7 **implemented** (`v1.0.2` candidate freeze under `ADR-020`; `16/16` chaos drills pass; `policy_validation [28831, 32950)` rehearsal pass; `87/87` SRS IDs mapped). **Sealed final test `[32950, 41188)` remains untouched `[PENDING FINAL-TEST SIGN-OFF]`**. See `PROVENANCE.md`, `docs/VERSIONING.md`, and `CHANGELOG.md`.
 
 ## Start here
 1. `docs/DATASET_ANALYSIS.md` — measured dataset & shift findings that govern feature/split design.
-2. `reports/FINAL_REPORT.md` & `docs/MODEL_CARD.md` — technical report skeleton and GOV-005 model card (`v1.0.1`).
+2. `reports/FINAL_REPORT.md` & `docs/MODEL_CARD.md` — technical report skeleton and GOV-005 model card (`v1.0.2`).
 3. `AGENTS.md` + `.agents/rules/` — non-negotiable leakage, split, and sealed-test rules.
 
 ## Documents
@@ -19,11 +19,11 @@ Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering
 | `docs/ARCHITECTURE.md` | Context, split timeline, flows, freeze state machine |
 | `docs/ROADMAP.md` | Phases, exit gates, risks, cut list |
 | `docs/availability_contract.md` | Column-by-column as-of contract + measured addenda |
-| `docs/decision_log.md` | Accepted engineering records **`ADR-001`–`ADR-019`** + 5 Phase-2 hypotheses (`H1`–`H5`) |
-| `docs/MODEL_CARD.md` | GOV-005 model card (`v1.0.1`), limitations, proxy review, pre-committed D-4 statements |
+| `docs/decision_log.md` | Accepted engineering records **`ADR-001`–`ADR-020`** + 5 Phase-2 hypotheses (`H1`–`H5`) |
+| `docs/MODEL_CARD.md` | GOV-005 model card (`v1.0.2`), limitations, proxy review, pre-committed D-6 conditional templates |
 | `docs/RUNBOOK.md` | Monitoring alert matrix, manual-only retraining policy, rollback & telemetry cleanup SOPs |
-| `docs/THREAT_MODEL.md` | Pickle/joblib deserialization trust boundary, SHA-256 verification, API bounds |
-| `docs/VERSIONING.md` | Five version namespaces (`package 1.0.0`, bundles `v0.9.0`/`v1.0.0`/`v1.0.1`, schema, policy, docs) |
+| `docs/THREAT_MODEL.md` | Pickle/joblib deserialization trust boundary, TOCTOU defense, SHA-256 verification, API bounds |
+| `docs/VERSIONING.md` | Five version namespaces (`package 1.0.0`, bundles `v0.9.0` (`drill_only`), `v1.0.0`, `v1.0.1`, `v1.0.2`, schema, policy, docs) |
 | `docs/REPRODUCTION_LOG.md` | NFR-003 clean CPU / Colab parity reproduction procedure & evidence |
 | `reports/FINAL_REPORT.md` | 8–12 page technical handover report (`Section 7 [PENDING FINAL-TEST SIGN-OFF]`) |
 | `PROVENANCE.md` | Immutable `pre-final-test` Git baseline tag (`086f699`) & manifest hashes |

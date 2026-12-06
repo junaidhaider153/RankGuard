@@ -947,3 +947,32 @@ def test_p12_non_circular_parity_and_non_static_chaos_verification(
     )
     assert bad_parity["hard_failures"] >= 1
     assert any(f.startswith("parity_diff_") for f in bad_parity["failures"])
+
+
+@pytest.mark.req("GOV-004", "GOV-005")
+def test_p14_d6_conditional_outcome_templates() -> None:
+    """P1-4 / D-6: Verify conditional GO/LIMITED PILOT/NO-GO templates in code and docs."""
+    from rankguard.release import COMMUNICATION_TEMPLATES
+
+    fm = _mock_freeze_manifest()
+    go_res = evaluate_release_gates_from_dicts(_mock_final_metrics(), fm)
+    assert go_res["communication_statement"] == COMMUNICATION_TEMPLATES["GO"]
+    assert "approved for controlled rollout" in go_res["communication_statement"]
+
+    lp_res = evaluate_release_gates_from_dicts(_mock_final_metrics(offline_val=-10.0), fm)
+    assert lp_res["communication_statement"] == COMMUNICATION_TEMPLATES["LIMITED PILOT"]
+    assert "time-boxed pilot" in lp_res["communication_statement"]
+
+    nogo_res = evaluate_release_gates_from_dicts(_mock_final_metrics(lift_lo=0.9), fm)
+    assert nogo_res["communication_statement"] == COMMUNICATION_TEMPLATES["NO-GO"]
+    assert "blocking unverified deployment" in nogo_res["communication_statement"]
+
+    root = get_repo_root()
+    for rel_doc in ("docs/MODEL_CARD.md", "reports/FINAL_REPORT.md"):
+        text = (root / rel_doc).read_text(encoding="utf-8")
+        assert "Pre-Committed Decision D-6 (Conditional Outcome Templates)" in text
+        assert "If `GO`:" in text and "If `LIMITED PILOT`:" in text and "If `NO-GO`:" in text
+        assert "NO-GO Communication Contingency" not in text
+        assert "approved for controlled rollout under active drift monitoring." in text
+        assert "time-boxed pilot with recalibration monitoring." in text
+        assert "blocking unverified deployment." in text

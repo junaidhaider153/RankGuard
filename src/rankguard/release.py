@@ -19,6 +19,28 @@ from rankguard.validation import (
 DEFAULT_RELEASE_DECISION_PATH = Path("reports/release_decision.json")
 ReleaseDecisionLabel = Literal["GO", "LIMITED PILOT", "NO-GO"]
 
+COMMUNICATION_TEMPLATES: dict[ReleaseDecisionLabel, str] = {
+    "GO": (
+        "RankGuard evaluated the frozen v1.0.2 model against pre-registered release gates on "
+        "the single-touch sealed holdout and issued a GO decision. The model cleared chunked lift, "
+        "value uplift over random, Brier skill score, and zero hard operational/parity/contract "
+        "failures, and is approved for controlled rollout under active drift monitoring."
+    ),
+    "LIMITED PILOT": (
+        "RankGuard evaluated the frozen v1.0.2 model on the single-touch sealed holdout and "
+        "issued a LIMITED PILOT decision. While ranking lift exceeded random with zero hard "
+        "failures, value uplift or calibration stability did not clear full-release thresholds; "
+        "deployment is restricted to a time-boxed pilot with recalibration monitoring."
+    ),
+    "NO-GO": (
+        "RankGuard evaluated the frozen v1.0.2 model on the single-touch sealed holdout and "
+        "issued a NO-GO decision. Consistent with development Signal Gate G0 "
+        "(NO_DETECTABLE_SIGNAL) and documented temporal regime shift in prior contacts, the model "
+        "failed pre-registered release gates; the release-gating pipeline worked as designed by "
+        "blocking unverified deployment."
+    ),
+}
+
 
 def _canonical_sha256(payload: Any) -> str:
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -311,6 +333,7 @@ def evaluate_release_gates_from_dicts(
     return {
         "decision": decision,
         "rationale": rationale,
+        "communication_statement": COMMUNICATION_TEMPLATES[decision],
         "decided_utc": datetime.now(UTC).isoformat(),
         "freeze_manifest_sha256": freeze_manifest.get("freeze_manifest_sha256"),
         "release_gates_sha256": expected_gates_sha,
