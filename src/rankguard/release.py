@@ -55,6 +55,10 @@ def evaluate_release_gates_from_dicts(
     test_brier = float(clf["brier_score"])
     rel_brier_det = (test_brier - dev_brier) / dev_brier if dev_brier > 0 else float("inf")
     hard_failures = int(final_metrics.get("hard_operational_or_parity_failures", 0))
+    fc_audit = final_metrics.get("feature_contract_audit", {"passed": True})
+    feature_contract_valid = bool(fc_audit.get("passed", True))
+    sc_audit = final_metrics.get("slice_collapse_audit", {"passed": True})
+    no_slice_collapse = bool(sc_audit.get("passed", True))
 
     max_brier_det = float(go_cfg["max_relative_brier_deterioration_vs_policy_val"])
     max_hard_fail = int(go_cfg["max_hard_operational_or_parity_failures"])
@@ -66,6 +70,16 @@ def evaluate_release_gates_from_dicts(
             "passed": hard_failures <= max_hard_fail,
             "observed": hard_failures,
             "threshold": max_hard_fail,
+        },
+        "feature_contract_valid": {
+            "passed": feature_contract_valid,
+            "forbidden_hits": fc_audit.get("forbidden_hits", []),
+            "schema_matches_freeze": fc_audit.get("schema_matches_freeze", True),
+        },
+        "no_severe_slice_collapse": {
+            "passed": no_slice_collapse,
+            "collapsed_slices": sc_audit.get("collapsed_slices", []),
+            "checked_slices": sc_audit.get("checked_slices", []),
         },
         "ap_ci_lower_gt_random_ap": {
             "passed": (ap_ci_lower is not None) and (float(ap_ci_lower) > random_ap),
@@ -91,32 +105,43 @@ def evaluate_release_gates_from_dicts(
         },
     }
 
-    zero_fail = gate_checks["zero_hard_failures"]["passed"]
-    ap_ok = gate_checks["ap_ci_lower_gt_random_ap"]["passed"]
-    lift_ok = gate_checks["lift_at_20pct_ci_lower_gt_1"]["passed"]
-    val_ok = gate_checks["offline_value_at_20pct_gt_0"]["passed"]
-    brier_ok = gate_checks["relative_brier_deterioration_le_0_25"]["passed"]
+    zero_fail = bool(gate_checks["zero_hard_failures"]["passed"])
+    fc_ok = bool(gate_checks["feature_contract_valid"]["passed"])
+    slice_ok = bool(gate_checks["no_severe_slice_collapse"]["passed"])
+    ap_ok = bool(gate_checks["ap_ci_lower_gt_random_ap"]["passed"])
+    lift_ok = bool(gate_checks["lift_at_20pct_ci_lower_gt_1"]["passed"])
+    val_ok = bool(gate_checks["offline_value_at_20pct_gt_0"]["passed"])
+    brier_ok = bool(gate_checks["relative_brier_deterioration_le_0_25"]["passed"])
 
-    if not zero_fail:
+    if not zero_fail or not fc_ok or not slice_ok:
         decision: ReleaseDecisionLabel = "NO-GO"
-        rationale = "Hard operational or parity failure detected."
+        reasons: list[str] = []
+        if not zero_fail:
+            reasons.append("hard operational or parity failure")
+        if not fc_ok:
+            reasons.append("feature contract violation")
+        if not slice_ok:
+            reasons.append("severe unmitigated slice collapse")
+        rationale = f"NO-GO triggered by mandatory no-go criteria: {', '.join(reasons)}."
     elif ap_ok and lift_ok and val_ok and brier_ok:
         decision = "GO"
         rationale = (
             "All pre-registered GO gates satisfied: AP 95% lower CI clears random baseline at "
             "test prevalence, lift@20% lower CI exceeds 1.0, offline value@20% > 0, relative Brier "
-            "deterioration <= 0.25, and zero hard failures."
+            "deterioration <= 0.25, zero hard failures, intact feature contract, and zero slice "
+            "collapse."
         )
     elif ap_ok and lift_ok and (not val_ok or not brier_ok):
         decision = "LIMITED PILOT"
         rationale = (
-            "AP and lift@20% lower CIs clear random baseline / 1.0, but value or calibration "
-            "tolerance gate failed; requires shadow scoring, recalibration, and randomized pilot."
+            "AP and lift@20% lower CIs clear random baseline / 1.0 with zero hard/contract/slice "
+            "failures, but value or calibration tolerance failed; requires shadow scoring, "
+            "recalibration, and randomized pilot."
         )
     else:
         decision = "NO-GO"
         rationale = (
-            "Pre-registered ranking/value gates not met "
+            "Pre-registered ranking/signal gates not met "
             "(failed AP-above-random or lift@20% lower CI)."
         )
 

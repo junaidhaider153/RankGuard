@@ -8,10 +8,10 @@ import importlib.metadata
 import json
 import math
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -27,7 +27,7 @@ from rankguard.config import (
     load_configs,
     write_json_lf,
 )
-from rankguard.data import DEFAULT_DATA_MANIFEST_PATH, load_final_test
+from rankguard.data import DEFAULT_DATA_MANIFEST_PATH, load_dev_data, load_final_test
 from rankguard.evaluate import average_precision, binary_target, classification_metrics
 from rankguard.policy import (
     call_none_baseline,
@@ -38,7 +38,6 @@ from rankguard.policy import (
 from rankguard.predict import BundleManager, collect_runtime_versions, sha256_file
 from rankguard.regression import compute_handling_minutes, compute_regression_metrics
 from rankguard.validation import (
-    DEFAULT_FREEZE_MANIFEST_PATH,
     DEFAULT_SPLIT_MANIFEST_PATH,
     FinalTestLockError,
     assert_no_final_test_rows,
@@ -46,8 +45,10 @@ from rankguard.validation import (
 )
 
 DEFAULT_DEV_ERROR_REPORT_PATH = Path("reports/dev_error_analysis.json")
+DEFAULT_REHEARSAL_METRICS_PATH = Path("reports/rehearsal_metrics.json")
 DEFAULT_FINAL_METRICS_PATH = Path("reports/final_metrics.json")
 DEFAULT_ACCESS_LOG_PATH = Path("reports/final_test_access_log.json")
+DEFAULT_CONSUMED_RECEIPT_PATH = Path("data/manifests/.final_test_consumed.json")
 
 
 def _canonical_sha256(payload: Any) -> str:
@@ -150,7 +151,7 @@ def moving_block_bootstrap_ci(
     y_score: Sequence[float] | np.ndarray[Any, Any],
     *,
     block_length: int = 200,
-    n_resamples: int = 200,
+    n_resamples: int = 2000,
     confidence_level: float = 0.95,
     capacity_fraction: float = 0.20,
     value_per_positive: float = 100.0,
@@ -175,34 +176,34 @@ def moving_block_bootstrap_ci(
     val_draws: list[float] = []
     brier_draws: list[float] = []
 
+    cap_limit = int(math.floor(capacity_fraction * n))
+    synth_ids = np.arange(n, dtype=np.int64)
+    offsets = np.arange(eff_block, dtype=np.int64)
+
     for _ in range(n_resamples):
-        starts = rng.integers(0, max_start + 1, size=n_blocks)
-        idx = np.concatenate([np.arange(s, s + eff_block) for s in starts])[:n]
+        starts = rng.integers(0, max_start + 1, size=n_blocks, dtype=np.int64)
+        idx = (starts[:, None] + offsets[None, :]).ravel()[:n]
         yt_b = yt[idx]
         ys_b = ys[idx]
-        synth_ids = np.arange(n, dtype=np.int64)
+        p_tot = int(yt_b.sum())
 
-        if 0 < int(yt_b.sum()) < n:
+        if 0 < p_tot < n:
             ap_draws.append(average_precision(yt_b, ys_b))
 
-        sel_b = select_batch(
-            synth_ids,
-            ys_b,
-            rule="expected_value_capped",
-            capacity_fraction=capacity_fraction,
-            value_per_positive=value_per_positive,
-            cost_per_selected_call=cost_per_selected_call,
-        )
-        pol_b = evaluate_policy_metrics(
-            yt_b,
-            ys_b,
-            sel_b.queue["selected"].to_numpy(),
-            value_per_positive=value_per_positive,
-            cost_per_selected_call=cost_per_selected_call,
-        )
-        if pol_b["lift_at_capacity"] is not None:
-            lift_draws.append(float(pol_b["lift_at_capacity"]))
-        val_draws.append(float(pol_b["offline_value"]))
+        if cap_limit > 0:
+            ev_pos = (value_per_positive * ys_b - cost_per_selected_call) > 0.0
+            order = np.lexsort((synth_ids, -ys_b))
+            sel_idx = order[ev_pos[order]][:cap_limit]
+            k = int(sel_idx.size)
+            tp = int(yt_b[sel_idx].sum()) if k > 0 else 0
+        else:
+            k = 0
+            tp = 0
+
+        offline_val = float(value_per_positive * tp - cost_per_selected_call * k)
+        if k > 0 and p_tot > 0:
+            lift_draws.append(float((tp / k) / (p_tot / n)))
+        val_draws.append(offline_val)
         brier_draws.append(float(np.mean((ys_b - yt_b) ** 2)))
 
     alpha = 1.0 - confidence_level
@@ -567,12 +568,20 @@ def create_freeze_manifest(
             "offline_value_at_20pct_gt": 0.0,
             "max_relative_brier_deterioration_vs_policy_val": 0.25,
             "max_hard_operational_or_parity_failures": 0,
+            "require_no_severe_slice_collapse": True,
+            "require_feature_contract_valid": True,
         },
         "limited_pilot": {
             "rule": (
-                "lift@20% lower bound > 1.0 AND (offline_value@20% <= 0 OR "
-                "relative Brier deterioration > 0.25) AND zero hard failures"
+                "ap_ci_lower > random_ap AND lift@20% lower bound > 1.0 AND "
+                "(offline_value@20% <= 0 OR relative Brier deterioration > 0.25) AND "
+                "zero hard failures AND no severe slice collapse AND feature contract valid"
             )
+        },
+        "no_go_thresholds": {
+            "slice_collapse_min_selected": 20,
+            "slice_collapse_max_within_lift": 0.5,
+            "require_feature_contract_valid": True,
         },
         "no_go_criteria": [
             "Any hard operational, SHA-256 integrity, or service parity (>1e-6) failure.",
@@ -581,7 +590,10 @@ def create_freeze_manifest(
                 "(AP lower CI bound <= random baseline AP at test prevalence)."
             ),
             "lift@20% block-bootstrap 95% lower bound <= 1.0.",
-            "Severe unmitigated slice collapse or leaky feature contract violation.",
+            (
+                "Severe unmitigated slice collapse (!weak_evidence with selected_count >= 20 "
+                "and within_slice_lift < 0.5) or leaky feature contract violation."
+            ),
         ],
     }
     release_gates_sha256 = _canonical_sha256(release_gates)
@@ -683,12 +695,149 @@ def create_freeze_manifest(
     return manifest
 
 
-def _record_final_test_access(
-    access_log_path: Path,
+def compute_slice_collapse_audit(
+    slices: Sequence[Mapping[str, Any]],
     *,
+    min_selected: int = 20,
+    min_within_lift: float = 0.5,
+) -> dict[str, Any]:
+    """Check well-supported slices (`!weak_evidence`) for severe collapse (`within_lift < 0.5`)."""
+    collapsed: list[dict[str, Any]] = []
+    checked_slices: list[str] = []
+    for s in slices:
+        if s.get("slice") == "all_rows" or bool(s.get("weak_evidence", True)):
+            continue
+        n_sel = int(s.get("selected_count") or 0)
+        if n_sel < min_selected:
+            continue
+        prev = s.get("prevalence")
+        prec = s.get("precision_at_selected")
+        if prev is None or float(prev) <= 0.0 or prec is None:
+            continue
+        within_lift = float(prec) / float(prev)
+        checked_slices.append(str(s["slice"]))
+        if within_lift < min_within_lift:
+            collapsed.append(
+                {
+                    "slice": str(s["slice"]),
+                    "selected_count": n_sel,
+                    "prevalence": float(prev),
+                    "precision_at_selected": float(prec),
+                    "within_slice_lift": round(within_lift, 6),
+                }
+            )
+    return {
+        "passed": len(collapsed) == 0,
+        "min_selected": int(min_selected),
+        "min_within_lift": float(min_within_lift),
+        "checked_slices": checked_slices,
+        "collapsed_slices": collapsed,
+    }
+
+
+def compute_feature_contract_audit(
+    manager: BundleManager,
+    freeze_manifest: Mapping[str, Any],
+    cfg: BankMarketingConfig,
+) -> dict[str, Any]:
+    """Verify frozen bundle feature schema matches Set A contract with zero forbidden cols."""
+    frozen_cols = list(freeze_manifest.get("feature_contract", {}).get("required_columns", []))
+    schema_cols = list(manager.feature_schema.get("required_columns", []))
+    forbidden = (
+        set(cfg.features.forbidden_columns)
+        | {"campaign"}
+        | set(cfg.features.set_b_additions.economic_indicators)
+        | {cfg.features.set_b_additions.derived_from_campaign}
+    )
+    forbidden_hits = sorted(set(schema_cols) & forbidden)
+    schema_matches_freeze = frozen_cols == schema_cols and len(schema_cols) > 0
+    return {
+        "passed": schema_matches_freeze and len(forbidden_hits) == 0,
+        "schema_matches_freeze": schema_matches_freeze,
+        "forbidden_hits": forbidden_hits,
+        "required_columns": schema_cols,
+    }
+
+
+def compute_operational_parity_failures(
+    manager: BundleManager,
+    dev_probe_df: pd.DataFrame,
+    freeze_manifest: Mapping[str, Any],
+    cfg: BankMarketingConfig,
+    *,
+    scorecard_path: Path | None = None,
+) -> dict[str, Any]:
+    """Compute hard operational/integrity/parity failure count from live verification checks."""
+    failures: list[str] = []
+
+    # 1. Artifact SHA-256 verification vs freeze_manifest
+    b_dir = manager.bundles_root / manager.active_version
+    hash_mismatches: list[str] = []
+    for fname, expected_sha in freeze_manifest.get("artifacts", {}).items():
+        fpath = b_dir / fname
+        if not fpath.is_file() or sha256_file(fpath) != expected_sha:
+            hash_mismatches.append(fname)
+    if hash_mismatches or not manager.ready or not manager.bundle_sha256_verified:
+        failures.append(f"artifact_integrity:{hash_mismatches or manager.status_reason}")
+
+    # 2. Live API /predict-batch vs BundleManager parity check <= parity_tolerance on fixed probe
+    from fastapi.testclient import TestClient
+
+    from rankguard.api import create_app
+
+    req_cols = list(manager.feature_schema["required_columns"])
+    probe_recs = [
+        {
+            "record_id": int(r["record_id"]),
+            **{c: r[c].item() if hasattr(r[c], "item") else r[c] for c in req_cols},
+        }
+        for _, r in dev_probe_df.iterrows()
+    ]
+    pkg_res = manager.score_batch(probe_recs, log_telemetry=False)
+    client = TestClient(create_app(manager=manager))
+    api_resp = client.post("/predict-batch", json={"records": probe_recs})
+    if api_resp.status_code != 200:
+        failures.append(f"api_predict_batch_http_{api_resp.status_code}")
+        max_parity_diff = float("inf")
+    else:
+        api_res = api_resp.json()
+        diffs = [
+            abs(float(a["subscription_probability"]) - float(b["subscription_probability"]))
+            for a, b in zip(pkg_res["results"], api_res["results"], strict=True)
+        ]
+        max_parity_diff = max(diffs) if diffs else 0.0
+        if max_parity_diff > float(cfg.evaluation.parity_tolerance):
+            failures.append(f"parity_diff_{max_parity_diff:.2e}")
+
+    # 3. Chaos scorecard 16/16 check
+    sc_path = scorecard_path or (get_repo_root() / "reports" / "chaos_scorecard.md")
+    if not sc_path.is_file():
+        failures.append("chaos_scorecard_missing")
+        chaos_ok = False
+    else:
+        sc_text = sc_path.read_text(encoding="utf-8")
+        chaos_ok = "16/16" in sc_text and "**FAIL**" not in sc_text
+        if not chaos_ok:
+            failures.append("chaos_scorecard_failed")
+
+    return {
+        "hard_failures": len(failures),
+        "failures": failures,
+        "hash_mismatches": hash_mismatches,
+        "max_parity_diff": round(max_parity_diff, 12) if math.isfinite(max_parity_diff) else None,
+        "chaos_scorecard_16_16": chaos_ok,
+    }
+
+
+def _write_two_phase_access_log(
+    access_log_path: Path,
+    receipt_path: Path,
+    *,
+    phase: Literal["started", "completed"],
     freeze_manifest_sha256: str,
     n_rows: int,
     purpose: str,
+    human_approved_retry_reason: str | None = None,
 ) -> dict[str, Any]:
     now = datetime.now(UTC).isoformat()
     existing: dict[str, Any]
@@ -698,101 +847,221 @@ def _record_final_test_access(
         existing = {
             "first_access_utc": now,
             "access_count": 0,
+            "status": phase,
             "events": [],
         }
-    existing["access_count"] = int(existing.get("access_count", 0)) + 1
-    existing["events"].append(
-        {
+
+    if phase == "started":
+        existing["access_count"] = int(existing.get("access_count", 0)) + 1
+        existing["status"] = "started"
+        ev: dict[str, Any] = {
             "access_number": existing["access_count"],
+            "phase": "started",
             "timestamp_utc": now,
             "freeze_manifest_sha256": freeze_manifest_sha256,
             "rows_loaded": int(n_rows),
             "purpose": purpose,
         }
-    )
+        if human_approved_retry_reason:
+            ev["human_approved_retry_reason"] = human_approved_retry_reason
+        existing["events"].append(ev)
+        write_json_lf(
+            receipt_path,
+            {
+                "consumed_utc": now,
+                "status": "started",
+                "freeze_manifest_sha256": freeze_manifest_sha256,
+                "rows_loaded": int(n_rows),
+            },
+        )
+    else:
+        existing["status"] = "completed"
+        existing["completed_utc"] = now
+        existing["events"].append(
+            {
+                "access_number": int(existing.get("access_count", 1)),
+                "phase": "completed",
+                "timestamp_utc": now,
+                "freeze_manifest_sha256": freeze_manifest_sha256,
+                "rows_loaded": int(n_rows),
+                "purpose": purpose,
+            }
+        )
+        write_json_lf(
+            receipt_path,
+            {
+                "consumed_utc": existing["first_access_utc"],
+                "completed_utc": now,
+                "status": "completed",
+                "freeze_manifest_sha256": freeze_manifest_sha256,
+                "rows_loaded": int(n_rows),
+            },
+        )
     write_json_lf(access_log_path, existing)
     return existing
 
 
-def evaluate_frozen_final_test(
+def evaluate_frozen_split(
     manager: BundleManager,
     cfg: BankMarketingConfig | None = None,
     *,
+    split: Literal["policy_validation", "final_test"] = "policy_validation",
     allow_final_test: bool = False,
     freeze_manifest_path: Path | None = None,
     output_path: Path | None = None,
     access_log_path: Path | None = None,
-    hard_operational_or_parity_failures: int = 0,
-    purpose: str = "single_final_test_evaluation",
+    consumed_receipt_path: Path | None = None,
+    dev_path: Path | None = None,
+    sealed_path: Path | None = None,
+    scorecard_path: Path | None = None,
+    human_approved_retry_reason: str | None = None,
+    inject_rejected_row_for_test: bool = False,
+    purpose: str | None = None,
 ) -> dict[str, Any]:
-    """Evaluate frozen bundle on sealed `[32950, 41188)` strictly after freeze sign-off."""
+    """Unified frozen-bundle evaluator (`policy_validation` rehearsal and single `final_test`)."""
     config = cfg or load_bank_marketing_config()
     root = get_repo_root()
-    f_path = freeze_manifest_path or (root / DEFAULT_FREEZE_MANIFEST_PATH)
-    freeze_manifest = validate_freeze_for_final_test(f_path, allow_final_test=allow_final_test)
-
     if not manager.ready:
         raise FinalTestLockError(f"Frozen BundleManager must be ready: {manager.status_reason}")
 
-    # Verify frozen binary hashes against freeze_manifest before touching final_test
     b_dir = manager.bundles_root / manager.active_version
+    f_path = freeze_manifest_path or (b_dir / "freeze_manifest.json")
+    # Rehearsal validates the identical freeze manifest structure on policy_validation only
+    freeze_manifest = validate_freeze_for_final_test(
+        f_path, allow_final_test=True if split == "policy_validation" else allow_final_test
+    )
+
     for fname, expected_sha in freeze_manifest["artifacts"].items():
-        actual_sha = sha256_file(b_dir / fname)
+        fpath = b_dir / fname
+        if not fpath.is_file():
+            raise FinalTestLockError(f"Missing frozen artifact '{fname}' at {fpath}.")
+        actual_sha = sha256_file(fpath)
         if actual_sha != expected_sha:
             raise FinalTestLockError(
                 f"Artifact '{fname}' mutated after freeze ({actual_sha} != {expected_sha})."
             )
 
-    a_path = access_log_path or (root / DEFAULT_ACCESS_LOG_PATH)
-    if a_path.is_file():
-        prev_log = json.loads(a_path.read_text(encoding="utf-8"))
-        if int(prev_log.get("access_count", 0)) >= 1:
+    default_out = (
+        DEFAULT_REHEARSAL_METRICS_PATH
+        if split == "policy_validation"
+        else DEFAULT_FINAL_METRICS_PATH
+    )
+    target = output_path or (root / default_out)
+    a_path = access_log_path or (
+        (target.parent / "final_test_access_log.json")
+        if output_path is not None
+        else (root / DEFAULT_ACCESS_LOG_PATH)
+    )
+    r_path = consumed_receipt_path or (
+        (target.parent / ".final_test_consumed.json")
+        if output_path is not None
+        else (root / DEFAULT_CONSUMED_RECEIPT_PATH)
+    )
+
+    dev_df = load_dev_data(config, dev_path=dev_path)
+    p0, p1 = config.splits.partitions.policy_validation
+    dev_probe_df = dev_df.iloc[p0 : min(p0 + 10, p1)].copy()
+
+    if split == "final_test":
+        if target.is_file():
             raise FinalTestLockError(
-                f"Final test was already accessed ({prev_log['first_access_utc']}); "
-                "re-evaluation violates single-touch discipline (GOV-002)."
+                f"Final test already completed ({target} exists); single-touch lock enforced."
+            )
+        if a_path.is_file():
+            prev_log = json.loads(a_path.read_text(encoding="utf-8"))
+            prev_status = prev_log.get("status", "completed")
+            if prev_status == "completed":
+                raise FinalTestLockError(
+                    f"Final test access log already completed ({prev_log['first_access_utc']})."
+                )
+            if not human_approved_retry_reason:
+                raise FinalTestLockError(
+                    "Final test access log has incomplete 'started' state; "
+                    "pass logged human_approved_retry_reason after verifying no metrics exist."
+                )
+        elif r_path.is_file():
+            raise FinalTestLockError(
+                f"Consumed receipt exists at {r_path} while access log is absent."
             )
 
-    final_df = load_final_test(
-        config,
-        freeze_manifest_path=f_path,
-        allow_final_test=allow_final_test,
-        access_log_path=a_path,
-        record_access=False,
-    )
-    access_log = _record_final_test_access(
-        a_path,
-        freeze_manifest_sha256=str(freeze_manifest.get("freeze_manifest_sha256", "")),
-        n_rows=len(final_df),
-        purpose=purpose,
-    )
+        eval_df = load_final_test(
+            config,
+            freeze_manifest_path=f_path,
+            sealed_path=sealed_path,
+            allow_final_test=allow_final_test,
+            access_log_path=a_path,
+            consumed_receipt_path=r_path,
+            final_metrics_path=target,
+            record_access=False,
+            human_approved_retry_reason=human_approved_retry_reason,
+        ).reset_index(drop=True)
+    else:
+        eval_df = dev_df.iloc[p0:p1].copy().reset_index(drop=True)
 
+    # Hard pre-flight: score and align strictly by record_id BEFORE consuming final-test log
     req_cols = list(manager.feature_schema["required_columns"])
     records = [
         {
             "record_id": int(r["record_id"]),
             **{c: r[c].item() if hasattr(r[c], "item") else r[c] for c in req_cols},
         }
-        for _, r in final_df.iterrows()
+        for _, r in eval_df.iterrows()
     ]
+    if inject_rejected_row_for_test and records:
+        records[0].pop(req_cols[0], None)
 
     t0 = time.perf_counter()
     scored = manager.score_batch(records, log_telemetry=False)
     total_ms = (time.perf_counter() - t0) * 1000.0
 
-    probs = np.array([float(r["subscription_probability"]) for r in scored["results"]], dtype=float)
-    selected_20 = np.array([bool(r["selected"]) for r in scored["results"]], dtype=bool)
+    if int(scored["rejected_count"]) > 0:
+        raise ValueError(
+            f"Aborted {split} evaluation: {scored['rejected_count']} row(s) rejected by contract "
+            f"(codes={[e['code'] for e in scored['errors'][:5]]}); access log not consumed."
+        )
+
+    res_by_id = {int(r["record_id"]): r for r in scored["results"]}
+    expected_ids = [int(x) for x in eval_df["record_id"].tolist()]
+    if len(res_by_id) != len(expected_ids) or set(res_by_id.keys()) != set(expected_ids):
+        raise RuntimeError(
+            f"Record-ID alignment failure on {split}: scored={len(res_by_id)} vs "
+            f"expected={len(expected_ids)}."
+        )
+
+    aligned_results = [res_by_id[rid] for rid in expected_ids]
+    probs = np.array([float(r["subscription_probability"]) for r in aligned_results], dtype=float)
+    selected_20 = np.array([bool(r["selected"]) for r in aligned_results], dtype=bool)
     pred_durs = np.array(
-        [float(r["predicted_duration_seconds"]) for r in scored["results"]], dtype=float
+        [float(r["predicted_duration_seconds"]) for r in aligned_results], dtype=float
     )
-    row_warns = [list(r["warnings"]) for r in scored["results"]]
-    rids = final_df["record_id"].to_numpy(dtype=np.int64)
+    row_warns = [list(r["warnings"]) for r in aligned_results]
+    rids = np.asarray(expected_ids, dtype=np.int64)
+
+    fm_sha = str(freeze_manifest.get("freeze_manifest_sha256", ""))
+    eval_purpose = purpose or (
+        "policy_validation_rehearsal"
+        if split == "policy_validation"
+        else "single_final_test_evaluation"
+    )
+    access_log: dict[str, Any] | None = None
+    if split == "final_test":
+        access_log = _write_two_phase_access_log(
+            a_path,
+            r_path,
+            phase="started",
+            freeze_manifest_sha256=fm_sha,
+            n_rows=len(eval_df),
+            purpose=eval_purpose,
+            human_approved_retry_reason=human_approved_retry_reason,
+        )
+
     y_true = binary_target(
-        final_df[config.dataset.target_column],
+        eval_df[config.dataset.target_column],
         positive_label=config.dataset.positive_label,
         negative_label=config.dataset.negative_label,
     )
     act_durs = pd.to_numeric(
-        final_df[config.dataset.regression_target_column], errors="coerce"
+        eval_df[config.dataset.regression_target_column], errors="coerce"
     ).to_numpy(dtype=float)
 
     clf_metrics = classification_metrics(y_true, probs)
@@ -801,7 +1070,6 @@ def evaluate_frozen_final_test(
     fixed_thresh = float(manager.policy_spec.get("decision_threshold", 0.50))
     handling_sec = float(manager.policy_spec.get("handling_time_seconds", 30.0))
 
-    # Policy evaluations + test-prevalence baselines
     pol_20 = evaluate_policy_metrics(
         y_true, probs, selected_20, value_per_positive=pos_val, cost_per_selected_call=call_cost
     )
@@ -845,45 +1113,70 @@ def evaluate_frozen_final_test(
     )
     c_none = call_none_baseline(y_true)
 
-    # Lab A regression evaluation on final test
     reg_metrics = compute_regression_metrics(act_durs, pred_durs)
     pred_handling_min = compute_handling_minutes(pred_durs, fixed_handling_seconds=handling_sec)
     act_handling_min = compute_handling_minutes(act_durs, fixed_handling_seconds=handling_sec)
 
-    # Moving-block bootstrap CIs (block 200, 200 resamples)
-    boot_cfg = config.evaluation.bootstrap
+    boot_spec = freeze_manifest.get("release_gates", {}).get("bootstrap", {})
+    boot_block = int(boot_spec.get("block_length", config.evaluation.bootstrap.block_length))
+    boot_resamples = int(boot_spec.get("n_resamples", config.evaluation.bootstrap.n_resamples))
+    boot_conf = float(
+        boot_spec.get("confidence_level", config.evaluation.bootstrap.confidence_level)
+    )
     bootstrap = moving_block_bootstrap_ci(
         rids,
         y_true,
         probs,
-        block_length=boot_cfg.block_length,
-        n_resamples=boot_cfg.n_resamples,
-        confidence_level=boot_cfg.confidence_level,
+        block_length=boot_block,
+        n_resamples=boot_resamples,
+        confidence_level=boot_conf,
         capacity_fraction=0.20,
         value_per_positive=pos_val,
         cost_per_selected_call=call_cost,
         seed=2026,
     )
 
-    slices = compute_slice_metrics(final_df, y_true, probs, selected_20, config)
+    slices = compute_slice_metrics(eval_df, y_true, probs, selected_20, config)
     imp = compute_native_vs_permutation_importance(
-        manager.clf_pipeline, manager.calibrator, final_df[req_cols], y_true, seed=42, n_repeats=10
+        manager.clf_pipeline, manager.calibrator, eval_df[req_cols], y_true, seed=42, n_repeats=10
     )
-    proxy = run_proxy_review(final_df, y_true, probs, selected_20, config)
+    proxy = run_proxy_review(eval_df, y_true, probs, selected_20, config)
     error_examples = _collect_error_examples(
-        final_df, y_true, probs, selected_20, pred_durs, row_warns, act_durs, n_examples=12
+        eval_df, y_true, probs, selected_20, pred_durs, row_warns, act_durs, n_examples=12
     )
 
+    ops_audit = compute_operational_parity_failures(
+        manager, dev_probe_df, freeze_manifest, config, scorecard_path=scorecard_path
+    )
+    no_go_thr = freeze_manifest.get("release_gates", {}).get("no_go_thresholds", {})
+    slice_collapse_audit = compute_slice_collapse_audit(
+        slices,
+        min_selected=int(no_go_thr.get("slice_collapse_min_selected", 20)),
+        min_within_lift=float(no_go_thr.get("slice_collapse_max_within_lift", 0.5)),
+    )
+    feature_contract_audit = compute_feature_contract_audit(manager, freeze_manifest, config)
+
+    scope_str = (
+        "rehearsal_policy_validation_[28831,32950)"
+        if split == "policy_validation"
+        else "sealed_final_test_[32950,41188)_single_evaluation"
+    )
     payload: dict[str, Any] = {
-        "scope": "sealed_final_test_[32950,41188)_single_evaluation",
+        "scope": scope_str,
+        "split": split,
         "evaluated_utc": datetime.now(UTC).isoformat(),
         "git_commit": get_git_commit_short(root),
         "bundle_version": manager.active_version,
-        "freeze_manifest_sha256": freeze_manifest.get("freeze_manifest_sha256"),
+        "freeze_manifest_sha256": fm_sha,
         "release_gates_sha256": freeze_manifest.get("release_gates_sha256"),
-        "first_access_utc": access_log["first_access_utc"],
-        "access_count": access_log["access_count"],
-        "hard_operational_or_parity_failures": int(hard_operational_or_parity_failures),
+        "first_access_utc": access_log["first_access_utc"] if access_log else None,
+        "access_count": access_log["access_count"] if access_log else 0,
+        "record_id_aligned": True,
+        "rejected_count": 0,
+        "hard_operational_or_parity_failures": int(ops_audit["hard_failures"]),
+        "operational_parity_audit": ops_audit,
+        "feature_contract_audit": feature_contract_audit,
+        "slice_collapse_audit": slice_collapse_audit,
         "classification": clf_metrics,
         "mean_calibrated_probability": round(float(np.mean(probs)), 6),
         "random_baseline_ap_at_test_prevalence": round(float(clf_metrics["prevalence"]), 6),
@@ -911,6 +1204,41 @@ def evaluate_frozen_final_test(
         "proxy_review": proxy,
         "error_examples": error_examples,
     }
-    target = output_path or (root / DEFAULT_FINAL_METRICS_PATH)
     write_json_lf(target, payload)
+    if split == "final_test":
+        _write_two_phase_access_log(
+            a_path,
+            r_path,
+            phase="completed",
+            freeze_manifest_sha256=fm_sha,
+            n_rows=len(eval_df),
+            purpose=eval_purpose,
+        )
     return payload
+
+
+def evaluate_frozen_final_test(
+    manager: BundleManager,
+    cfg: BankMarketingConfig | None = None,
+    *,
+    allow_final_test: bool = False,
+    freeze_manifest_path: Path | None = None,
+    output_path: Path | None = None,
+    access_log_path: Path | None = None,
+    consumed_receipt_path: Path | None = None,
+    human_approved_retry_reason: str | None = None,
+    purpose: str = "single_final_test_evaluation",
+) -> dict[str, Any]:
+    """Evaluate frozen bundle on sealed `[32950, 41188)` strictly after freeze sign-off."""
+    return evaluate_frozen_split(
+        manager,
+        cfg,
+        split="final_test",
+        allow_final_test=allow_final_test,
+        freeze_manifest_path=freeze_manifest_path,
+        output_path=output_path,
+        access_log_path=access_log_path,
+        consumed_receipt_path=consumed_receipt_path,
+        human_approved_retry_reason=human_approved_retry_reason,
+        purpose=purpose,
+    )

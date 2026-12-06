@@ -223,4 +223,14 @@
 - **Reconsider if:** Natural drift alert rate on stationary batches exceeds `10%` or Phase 6 chaos drills show missed defect classes requiring a higher quantile or univariate bounds check.
 
 <!-- Add ADR-019 onward during Phases 6–7:
-  ADR-019 final GO/LIMITED PILOT/NO-GO -->
+  ADR-020 final GO/LIMITED PILOT/NO-GO -->
+
+## ADR-019: Measurement-Only `v1.0.1` Re-Freeze (`2,000` Bootstrap Resamples, Realigned Gate Wording & Full `no_go_criteria`)
+- **Status:** Accepted | **Date:** 2026-12-06T12:21:26Z | **Git Commit:** `8ef052b` | **Phase:** 7 (`S-03` / `D-2`)
+- **Evidence:** In `v1.0.0`, `release_gates.bootstrap.n_resamples = 200` left the 95% lower CI bound (`2.5th` percentile) resting on ~5 draws; `v1.0.0` `limited_pilot.rule` text omitted `ap_ci_lower > random_ap` even though `PRD §7` and `release.py` treat unrescued `NO_DETECTABLE_SIGNAL` as `NO-GO`; and two `no_go_criteria` (`severe unmitigated slice collapse` and `leaky feature contract violation`) were prose-only. Under human-lead sign-off (`D-2`), a measurement-only re-freeze `v1.0.1` was created (`freeze_manifest_sha256 = 26fd0a8e3efe5bf2e3aa13b4d029464390fb1bbd392fd97476f4ed5b06f0907a`, `release_gates_sha256 = 352eff8f75f1143af46e22ccbb643b2094c1ce4dc681f19c188af949aa03271f`), keeping all nine frozen `v1.0.0` model/policy/lab files and `artifacts/v1.0.0/` byte-identical and passing full rehearsal on `policy_validation [28831, 32950)` (`4,119` rows, `2,000` resamples, `hard_failures = 0`, `feature_contract_passed = True`, `slice_collapse_passed = True`).
+- **Alternatives Considered:**
+  1. Mutate `artifacts/v1.0.0/freeze_manifest.json` in place (forbidden post-freeze mutation).
+  2. Refit model weights on `[0, 32950)` (`Option B`, rejected by human lead under `D-1`).
+- **Decision:** Freeze measurement-only bundle **`v1.0.1`** with `n_resamples = 2,000`, aligned `LIMITED PILOT` wording requiring **both** `ap_ci_lower > random_ap` and `lift@20% lower CI > 1.0`, live computation of `hard_operational_or_parity_failures` and `feature_contract_audit`, and measurable slice-collapse check (`!weak_evidence` with `selected_count >= 20` and `within_slice_lift < 0.5`).
+- **Consequence:** Tightens bootstrap tail precision, removes `release.py` vs freeze-text ambiguity, enforces all four pre-registered `no_go_criteria`, and keeps `artifacts/v1.0.0/` untouched.
+- **Reconsider if:** Never altered before the single `final_test` touch under `v1.0.1`. Any model weight change requires a future `v2.0.0` with a new holdout.

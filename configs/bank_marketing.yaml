@@ -125,7 +125,7 @@ signal_gate:
 
 evaluation:
   parity_tolerance: 1.0e-6
-  bootstrap: {method: "moving_block", block_length: 200, n_resamples: 200, confidence_level: 0.95}
+  bootstrap: {method: "moving_block", block_length: 200, n_resamples: 2000, confidence_level: 0.95}
   slice_weak_evidence_min_rows: 100
   slice_weak_evidence_min_positives: 20
   adversarial_validation: {enabled: true, cv_folds: 5, blocks: ["train~calibration", "train~policy_validation", "calibration~policy_validation"]}

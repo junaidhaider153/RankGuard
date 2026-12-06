@@ -404,6 +404,7 @@ def load_final_test(
     consumed_receipt_path: Path | None = None,
     final_metrics_path: Path | None = None,
     record_access: bool = True,
+    human_approved_retry_reason: str | None = None,
 ) -> pd.DataFrame:
     """Load sealed `[32950, 41188)` once strictly after freeze sign-off (S-02 / GOV-002)."""
     config = cfg or load_bank_marketing_config()
@@ -434,24 +435,31 @@ def load_final_test(
         else (repo_root / DEFAULT_FINAL_METRICS_PATH)
     )
 
+    if metrics_p.is_file():
+        raise FinalTestLockError(
+            f"Final test access denied: evaluation metrics already exist at {metrics_p}."
+        )
+
+    retry_reason = (human_approved_retry_reason or "").strip()
+    in_started_recovery = False
     if log_p.is_file():
         try:
             prev_log = json.loads(log_p.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
-            prev_log = {"access_count": 1}
+            prev_log = {"access_count": 1, "status": "completed"}
+        prev_status = str(prev_log.get("status", "completed"))
         if int(prev_log.get("access_count", 0)) >= 1:
-            raise FinalTestLockError(
-                f"Final test access denied: already loaded ({log_p}); "
-                "single-touch discipline forbids a second read."
-            )
-    if receipt_p.is_file():
+            if prev_status == "started" and retry_reason:
+                in_started_recovery = True
+            else:
+                raise FinalTestLockError(
+                    f"Final test access denied: already loaded ({log_p}); "
+                    "single-touch discipline forbids a second read."
+                )
+    if receipt_p.is_file() and not in_started_recovery:
         raise FinalTestLockError(
             f"Final test access denied: consumed lock receipt exists at {receipt_p} "
             "(even if access log was removed)."
-        )
-    if metrics_p.is_file():
-        raise FinalTestLockError(
-            f"Final test access denied: evaluation metrics already exist at {metrics_p}."
         )
 
     if not resolved_sealed.is_file():

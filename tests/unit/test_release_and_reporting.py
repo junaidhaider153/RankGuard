@@ -18,6 +18,7 @@ from rankguard.release import compute_release_decision, evaluate_release_gates_f
 from rankguard.reporting import (
     compute_slice_metrics,
     evaluate_frozen_final_test,
+    evaluate_frozen_split,
     moving_block_bootstrap_ci,
     run_dev_error_analysis,
 )
@@ -200,3 +201,171 @@ def test_dev_error_analysis_on_policy_validation(tmp_path: Path) -> None:
     assert any(s["weak_evidence"] for s in res["slices"])
     assert len(res["feature_importance"]["column_comparison"]) == 10
     assert res["proxy_review"]["reviewed_attributes"] == ["age", "marital"]
+
+
+def test_release_gate_all_truth_table_combinations() -> None:
+    fm = _mock_freeze_manifest()
+
+    # Enumerate all 2^3 combinations of (ap_ok, lift_ok, value_or_brier_ok)
+    for ap_ok in (False, True):
+        for lift_ok in (False, True):
+            for val_and_brier_ok in (False, True):
+                metrics = _mock_final_metrics(
+                    ap_lo=0.14 if ap_ok else 0.08,
+                    lift_lo=1.25 if lift_ok else 0.90,
+                    offline_val=5000.0 if val_and_brier_ok else -50.0,
+                    brier=0.11 if val_and_brier_ok else 0.14,
+                )
+                out = evaluate_release_gates_from_dicts(metrics, fm)
+                if ap_ok and lift_ok and val_and_brier_ok:
+                    assert out["decision"] == "GO"
+                elif ap_ok and lift_ok and not val_and_brier_ok:
+                    assert out["decision"] == "LIMITED PILOT"
+                else:
+                    assert out["decision"] == "NO-GO"
+
+    # Mandatory no-go criteria overrides even if GO thresholds otherwise pass
+    fc_bad = _mock_final_metrics()
+    fc_bad["feature_contract_audit"] = {"passed": False, "forbidden_hits": ["duration"]}
+    assert evaluate_release_gates_from_dicts(fc_bad, fm)["decision"] == "NO-GO"
+
+    sc_bad = _mock_final_metrics()
+    sc_bad["slice_collapse_audit"] = {
+        "passed": False,
+        "collapsed_slices": [{"slice": "age_30_to_50", "within_slice_lift": 0.2}],
+    }
+    assert evaluate_release_gates_from_dicts(sc_bad, fm)["decision"] == "NO-GO"
+
+
+@pytest.mark.needs_data
+def test_rehearsal_on_policy_validation_and_rejected_row_hard_stop(tmp_path: Path) -> None:
+    cfg, pol_cfg = load_configs()
+    mgr = BundleManager(
+        bundles_root=get_repo_root() / "artifacts", bank_cfg=cfg, policy_cfg=pol_cfg
+    )
+    assert mgr.load("v1.0.1"), mgr.status_reason
+
+    reh_out = tmp_path / "rehearsal_metrics.json"
+    reh = evaluate_frozen_split(
+        mgr,
+        cfg,
+        split="policy_validation",
+        output_path=reh_out,
+    )
+    assert reh_out.is_file()
+    assert reh["record_id_aligned"] is True
+    assert reh["rejected_count"] == 0
+    assert reh["moving_block_bootstrap"]["n_resamples"] == 2000
+    assert reh["operational_parity_audit"]["hard_failures"] == 0
+    assert reh["feature_contract_audit"]["passed"] is True
+    assert reh["slice_collapse_audit"]["passed"] is True
+
+    # Inject a rejected row -> hard stop BEFORE consuming any access log
+    acc_log = tmp_path / "final_test_access_log.json"
+    with pytest.raises(ValueError, match="rejected by contract"):
+        evaluate_frozen_split(
+            mgr,
+            cfg,
+            split="policy_validation",
+            output_path=tmp_path / "bad_rehearsal.json",
+            access_log_path=acc_log,
+            inject_rejected_row_for_test=True,
+        )
+    assert not acc_log.exists()
+
+
+@pytest.mark.needs_data
+def test_two_phase_access_log_recovery_and_completed_lock(tmp_path: Path) -> None:
+    import shutil
+
+    from rankguard.config import write_json_lf
+
+    cfg, pol_cfg = load_configs()
+    dev_df = load_dev_data(cfg)
+    start, end = cfg.splits.partitions.final_test
+    n = end - start
+
+    # Synthetic dummy parquet matching final_test shape/ids (no sealed bytes touched!)
+    dummy_sealed = tmp_path / "dummy_final_test.parquet"
+    sample_rows = pd.concat([dev_df.iloc[28831:32950], dev_df.iloc[28831:32950]], ignore_index=True)
+    dummy_df = sample_rows.iloc[:n].copy().reset_index(drop=True)
+    dummy_df["record_id"] = list(range(start, end))
+    dummy_df.to_parquet(dummy_sealed, index=False, engine="pyarrow")
+
+    bundles_root = tmp_path / "artifacts"
+    shutil.copytree(get_repo_root() / "artifacts" / "v1.0.1", bundles_root / "v1.0.1")
+    mgr = BundleManager(bundles_root=bundles_root, bank_cfg=cfg, policy_cfg=pol_cfg)
+    assert mgr.load("v1.0.1")
+
+    acc_log = tmp_path / "final_test_access_log.json"
+    receipt = tmp_path / ".final_test_consumed.json"
+    out_metrics = tmp_path / "final_metrics.json"
+
+    # Simulate mid-run crash: status="started" present, but no metrics emitted
+    write_json_lf(
+        acc_log,
+        {
+            "first_access_utc": "2026-12-06T00:00:00Z",
+            "access_count": 1,
+            "status": "started",
+            "events": [],
+        },
+    )
+    with pytest.raises(FinalTestLockError, match="incomplete 'started'"):
+        evaluate_frozen_split(
+            mgr,
+            cfg,
+            split="final_test",
+            allow_final_test=True,
+            output_path=out_metrics,
+            access_log_path=acc_log,
+            consumed_receipt_path=receipt,
+            sealed_path=dummy_sealed,
+        )
+
+    # Human-approved logged retry succeeds cleanly and transitions status -> completed
+    res = evaluate_frozen_split(
+        mgr,
+        cfg,
+        split="final_test",
+        allow_final_test=True,
+        output_path=out_metrics,
+        access_log_path=acc_log,
+        consumed_receipt_path=receipt,
+        sealed_path=dummy_sealed,
+        human_approved_retry_reason="verified_zero_metrics_after_oos_kill",
+    )
+    assert out_metrics.is_file()
+    log_data = json.loads(acc_log.read_text(encoding="utf-8"))
+    assert log_data["status"] == "completed"
+    assert res["access_count"] == 2
+
+    # Subsequent call is permanently locked even with a retry reason
+    with pytest.raises(FinalTestLockError):
+        evaluate_frozen_split(
+            mgr,
+            cfg,
+            split="final_test",
+            allow_final_test=True,
+            output_path=out_metrics,
+            access_log_path=acc_log,
+            consumed_receipt_path=receipt,
+            sealed_path=dummy_sealed,
+            human_approved_retry_reason="attempt_rerun",
+        )
+
+    # Deleting access_log while consumed receipt exists remains locked even with retry reason
+    acc_log.unlink()
+    out_metrics.unlink()
+    with pytest.raises(FinalTestLockError):
+        evaluate_frozen_split(
+            mgr,
+            cfg,
+            split="final_test",
+            allow_final_test=True,
+            output_path=out_metrics,
+            access_log_path=acc_log,
+            consumed_receipt_path=receipt,
+            sealed_path=dummy_sealed,
+            human_approved_retry_reason="attempt_after_deleting_log",
+        )

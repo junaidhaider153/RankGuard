@@ -1,0 +1,216 @@
+{
+  "freeze_version": "v1.0.1",
+  "frozen_utc": "2026-12-06T12:21:15.393306+00:00",
+  "data_sha256": "74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8",
+  "split_sha256": "7f2755147a1611f5fe8c8fe241c7de9c60da9aed183f1196b0053844a59bbca2",
+  "splits": {
+    "partitions": {
+      "train": [
+        0,
+        24712
+      ],
+      "calibration": [
+        24712,
+        28831
+      ],
+      "policy_validation": [
+        28831,
+        32950
+      ],
+      "final_test": [
+        32950,
+        41188
+      ]
+    },
+    "forward_folds": [
+      {
+        "name": "fold_1",
+        "train": [
+          0,
+          10000
+        ],
+        "val": [
+          10000,
+          14904
+        ]
+      },
+      {
+        "name": "fold_2",
+        "train": [
+          0,
+          14904
+        ],
+        "val": [
+          14904,
+          19808
+        ]
+      },
+      {
+        "name": "fold_3",
+        "train": [
+          0,
+          19808
+        ],
+        "val": [
+          19808,
+          24712
+        ]
+      }
+    ]
+  },
+  "feature_contract": {
+    "served_variant": "A_no_regime",
+    "schema_version": "schema_v1.0.0",
+    "required_columns": [
+      "age",
+      "pdays",
+      "previous",
+      "job",
+      "marital",
+      "education",
+      "default",
+      "housing",
+      "loan",
+      "poutcome"
+    ],
+    "forbidden_columns": [
+      "campaign",
+      "duration",
+      "record_id",
+      "y"
+    ],
+    "pdays_sentinel": 999,
+    "numeric_imputer": "SimpleImputer(strategy='median', keep_empty_features=True)"
+  },
+  "artifacts": {
+    "anomaly_detector.joblib": "ff87ed1e769c59a5108c0254fdb253cbab277ed9cbd4cf13c4121098a329ee92",
+    "calibrator.joblib": "a36ed92d3d5041bb2fbcd14a2e81830a26f793619e1f3f618b186e878e91d0eb",
+    "clf_pipeline.joblib": "1a8d400790c1ba6af5b763fd8b810feccebc749dfba03035e76f2e31d511c55f",
+    "feature_schema.json": "2781c7a5ef7e0b759c624f7a96c794ed4f630ca4e84c743b84dd51f7270a5410",
+    "policy.json": "0d5487c55089486e911a07d0269ce7c7e55ffe9806ebc36ac53a02fcf05ed378",
+    "reference_stats.json": "68c50955224f7bbf84353c6b844107edf9c99c3826fb54a7697cb725f6456524",
+    "reg_metadata.json": "9d2261a47541a84c2e6a8d6d96e854312a1390df5bd9285ee3d28965c0e7730e",
+    "reg_pipeline.joblib": "9daf3ef62c291a5f2cbea10cf5c065ec5786822dfb1a460bb9912d71fc539642",
+    "signal_gate_report.json": "af60125155b10309dffc73f4550de9ee39ca0cfc7ab4ed9df12e1acc7e8f3622"
+  },
+  "policy": {
+    "policy_version": "policy_v1.0.0",
+    "default_rule": "expected_value_capped",
+    "capacity_fraction": 0.2,
+    "reporting_capacities": [
+      0.1,
+      0.2
+    ],
+    "positive_value": 100.0,
+    "call_cost": 5.0,
+    "decision_threshold": 0.5,
+    "ev_breakeven_probability": 0.05,
+    "handling_time_seconds": 30.0,
+    "tie_breaker": {
+      "column": "record_id",
+      "ascending": true
+    },
+    "small_batch_rule": {
+      "formula": "floor(capacity_fraction * valid_count)",
+      "expose_zero_selection_warning": true
+    }
+  },
+  "lab_choices": {
+    "lab_a_regression": {
+      "winner_candidate": "ridge_log1p",
+      "chosen_bias_handling": "duan_smearing",
+      "duan_smear_factor_fit_on_train": 1.47103,
+      "scale_factor_fit_on_train_residuals": 1.473562,
+      "clip_negative_to_zero": true,
+      "fixed_handling_seconds": 30.0,
+      "calibration_block_used": false
+    },
+    "lab_b_unsupervised": {
+      "kmeans_chosen_k": 2,
+      "y_used_to_choose_k": false,
+      "isolation_forest_quantile": 0.02,
+      "isolation_forest_cutoff": -0.61672,
+      "warn_only_non_blocking": true
+    }
+  },
+  "library_versions": {
+    "python": "3.12",
+    "python_full": "3.12.14",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "scipy": "1.18.1",
+    "joblib": "1.6.0",
+    "imbalanced-learn": "0.14.2"
+  },
+  "dev_metrics": {
+    "signal_gate_g0": {
+      "verdict": "NO_DETECTABLE_SIGNAL",
+      "null_mean": 0.059657,
+      "null_sd": 0.002324,
+      "null_p95": 0.063681
+    },
+    "policy_validation": {
+      "n_rows": 4119,
+      "n_positives": 494,
+      "prevalence": 0.119932,
+      "average_precision": 0.180146,
+      "roc_auc": 0.576686,
+      "brier_score": 0.106312,
+      "log_loss": 0.368972,
+      "lift_at_20pct": 1.631139,
+      "offline_value_20pct": 11985.0,
+      "reg_mae_seconds": 185.7315
+    },
+    "reference_baseline_performance": {
+      "average_precision": 0.180146,
+      "lift_at_capacity": 1.631138670116735,
+      "brier_score": 0.106312,
+      "regression_mae_seconds": 185.7315
+    },
+    "phase6_operational_checks": {
+      "chaos_drills_passed": "16/16",
+      "parity_tolerance": 1e-06
+    }
+  },
+  "policy_config_version": "policy_v1.0.0",
+  "release_gates": {
+    "bootstrap": {
+      "method": "moving_block",
+      "block_length": 200,
+      "n_resamples": 2000,
+      "confidence_level": 0.95
+    },
+    "go": {
+      "ap_ci_lower_gt_random_ap": true,
+      "lift_at_20pct_ci_lower_gt": 1.0,
+      "offline_value_at_20pct_gt": 0.0,
+      "max_relative_brier_deterioration_vs_policy_val": 0.25,
+      "max_hard_operational_or_parity_failures": 0,
+      "require_no_severe_slice_collapse": true,
+      "require_feature_contract_valid": true
+    },
+    "limited_pilot": {
+      "rule": "ap_ci_lower > random_ap AND lift@20% lower bound > 1.0 AND (offline_value@20% <= 0 OR relative Brier deterioration > 0.25) AND zero hard failures AND no severe slice collapse AND feature contract valid"
+    },
+    "no_go_thresholds": {
+      "slice_collapse_min_selected": 20,
+      "slice_collapse_max_within_lift": 0.5,
+      "require_feature_contract_valid": true
+    },
+    "no_go_criteria": [
+      "Any hard operational, SHA-256 integrity, or service parity (>1e-6) failure.",
+      "NO_DETECTABLE_SIGNAL on training forward folds not rescued on frozen test (AP lower CI bound <= random baseline AP at test prevalence).",
+      "lift@20% block-bootstrap 95% lower bound <= 1.0.",
+      "Severe unmitigated slice collapse (!weak_evidence with selected_count >= 20 and within_slice_lift < 0.5) or leaky feature contract violation."
+    ]
+  },
+  "release_gates_sha256": "352eff8f75f1143af46e22ccbb643b2094c1ce4dc681f19c188af949aa03271f",
+  "no_go_criteria": [
+    "Any hard operational, SHA-256 integrity, or service parity (>1e-6) failure.",
+    "NO_DETECTABLE_SIGNAL on training forward folds not rescued on frozen test (AP lower CI bound <= random baseline AP at test prevalence).",
+    "lift@20% block-bootstrap 95% lower bound <= 1.0.",
+    "Severe unmitigated slice collapse (!weak_evidence with selected_count >= 20 and within_slice_lift < 0.5) or leaky feature contract violation."
+  ],
+  "freeze_manifest_sha256": "26fd0a8e3efe5bf2e3aa13b4d029464390fb1bbd392fd97476f4ed5b06f0907a"
+}
