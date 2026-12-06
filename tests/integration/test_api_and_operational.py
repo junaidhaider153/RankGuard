@@ -154,6 +154,51 @@ def test_corrupt_missing_and_runtime_mismatch_return_503(tmp_path) -> None:
     assert TestClient(create_app(manager=m3)).get("/health").status_code == 503
 
 
+@pytest.mark.req("SVC-001", "SVC-009", "NFR-006")
+@pytest.mark.needs_data
+def test_p16_health_and_503_do_not_leak_filesystem_paths(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """P1-6: Unauthenticated /health and 503 responses return stable codes without paths."""
+    import logging
+
+    src_dir = get_repo_root() / "artifacts" / "v1.0.2"
+    d_miss = tmp_path / "secret_host_dir" / "v1.0.2"
+    shutil.copytree(src_dir, d_miss)
+    (d_miss / "policy.json").unlink()
+
+    caplog.set_level(logging.WARNING, logger="rankguard.predict")
+    mgr = BundleManager(bundles_root=tmp_path / "secret_host_dir")
+    assert mgr.load("v1.0.2") is False
+    client = TestClient(create_app(manager=mgr))
+
+    h = client.get("/health")
+    p1 = client.post("/predict", json=_sample_records(1)[0])
+    p2 = client.post("/predict-batch", json={"records": _sample_records(2)})
+    assert h.status_code == 503 and p1.status_code == 503 and p2.status_code == 503
+
+    assert h.json()["reason"] == "missing_artifact"
+    assert p1.json()["detail"] == "missing_artifact"
+    assert p2.json()["detail"] == "missing_artifact"
+
+    for payload_text in (h.text, p1.text, p2.text):
+        assert "secret_host_dir" not in payload_text
+        assert "\\" not in payload_text
+        assert ":/" not in payload_text
+
+    # Full filesystem path IS logged server-side for operator diagnostics
+    assert any("secret_host_dir" in rec.message for rec in caplog.records)
+
+    # Also test missing manifest directory case (missing_trusted_freeze_manifest)
+    mgr_empty = BundleManager(bundles_root=tmp_path / "nonexistent_dir")
+    assert mgr_empty.load("v1.0.2") is False
+    h2 = TestClient(create_app(manager=mgr_empty)).get("/health")
+    assert h2.status_code == 503
+    assert h2.json()["reason"] == "missing_trusted_freeze_manifest"
+    assert "nonexistent_dir" not in h2.text
+    assert "\\" not in h2.text and ":/" not in h2.text
+
+
 @pytest.mark.req("SVC-007", "OPS-007")
 @pytest.mark.needs_data
 def test_cli_score_batch_errors_and_rollback_to_prior_bundle(

@@ -6,6 +6,7 @@ import hashlib
 import importlib.metadata
 import io
 import json
+import logging
 import os
 import re
 import sys
@@ -46,6 +47,7 @@ from rankguard.validation import validate_inference_records
 
 DEFAULT_BUNDLES_ROOT = Path("artifacts")
 BUNDLE_VERSION_RE = re.compile(r"^v\d+\.\d+\.\d+$")
+logger = logging.getLogger(__name__)
 
 REQUIRED_BUNDLE_FILES: tuple[str, ...] = (
     "clf_pipeline.joblib",
@@ -258,6 +260,7 @@ class LoadedBundle:
 class _BundleLoadError:
     reason: str
     active_version: str
+    detail: str = ""
     bundle_sha256_verified: bool = False
     trusted_root_verified: bool = False
     runtime_verified: bool = False
@@ -386,6 +389,12 @@ class BundleManager:
         return snap.vocab_sets if snap is not None else {}
 
     def _record_failure(self, err: _BundleLoadError) -> bool:
+        logger.warning(
+            "Bundle readiness failure version=%s reason=%s detail=%s",
+            err.active_version,
+            err.reason,
+            err.detail or err.reason,
+        )
         self._bundle = None
         self._status_reason = err.reason
         self._fail_state = err
@@ -419,19 +428,27 @@ class BundleManager:
             try:
                 target_dir = self._resolve_bundle_dir(chosen_version)
             except ValueError as exc:
-                return None, _BundleLoadError(reason=str(exc), active_version=chosen_version)
+                msg = str(exc)
+                code = msg.split(":", 1)[0].strip() if ":" in msg else "invalid_bundle_version"
+                return None, _BundleLoadError(
+                    reason=code,
+                    detail=msg,
+                    active_version=chosen_version,
+                )
         else:
             target_dir = bundle_dir
 
         def _err(
             reason: str,
             *,
+            detail: str = "",
             sha_ok: bool = False,
             trust_ok: bool = False,
             rt_ok: bool = False,
         ) -> tuple[None, _BundleLoadError]:
             return None, _BundleLoadError(
                 reason=reason,
+                detail=detail,
                 active_version=chosen_version,
                 bundle_sha256_verified=sha_ok,
                 trusted_root_verified=trust_ok,
@@ -448,57 +465,73 @@ class BundleManager:
         trusted_entry = self.trusted_bundles.get(chosen_version)
 
         if enforce_trust and not pinned_sha and trusted_entry is None:
-            return _err(f"untrusted_bundle_version: no external trust root for '{chosen_version}'")
+            return _err(
+                "untrusted_bundle_version",
+                detail=f"no external trust root for '{chosen_version}'",
+            )
 
         if enforce_trust and not freeze_path.is_file():
             return _err(
-                f"missing_trusted_freeze_manifest: {freeze_path} required to verify trust root"
+                "missing_trusted_freeze_manifest",
+                detail=f"{freeze_path} required to verify trust root",
             )
 
         manifest_path = freeze_path if freeze_path.is_file() else bundle_manifest_path
         if not manifest_path.is_file():
-            return _err(f"missing_manifest: {manifest_path} not found")
+            return _err("missing_manifest", detail=f"{manifest_path} not found")
 
         try:
             manifest_raw, manifest_file_sha = read_and_hash_bytes(manifest_path)
             manifest = json.loads(manifest_raw.decode("utf-8"))
         except Exception as exc:
-            return _err(f"corrupt_manifest: {exc}")
+            return _err("corrupt_manifest", detail=str(exc))
 
         trusted_ok = False
         if freeze_path.is_file() and (enforce_trust or pinned_sha or trusted_entry is not None):
             actual_canon_sha = canonical_freeze_sha256(manifest)
             if manifest.get("freeze_manifest_sha256") != actual_canon_sha:
                 return _err(
-                    "trusted_freeze_mismatch: freeze_manifest internal canonical digest mismatch"
+                    "trusted_freeze_mismatch",
+                    detail="freeze_manifest internal canonical digest mismatch",
                 )
             freeze_file_sha = manifest_file_sha
             if pinned_sha:
                 if pinned_sha not in (freeze_file_sha, actual_canon_sha):
                     return _err(
-                        f"trusted_freeze_mismatch: expected {pinned_sha[:12]} "
-                        f"got file={freeze_file_sha[:12]} canon={actual_canon_sha[:12]}"
+                        "trusted_freeze_mismatch",
+                        detail=(
+                            f"expected {pinned_sha[:12]} "
+                            f"got file={freeze_file_sha[:12]} canon={actual_canon_sha[:12]}"
+                        ),
                     )
             elif trusted_entry is not None:
                 exp_file_sha = trusted_entry.get("freeze_manifest_file_sha256", "")
                 exp_canon_sha = trusted_entry.get("freeze_manifest_sha256", "")
                 if freeze_file_sha != exp_file_sha or actual_canon_sha != exp_canon_sha:
                     return _err(
-                        f"trusted_freeze_mismatch: '{chosen_version}' freeze_manifest "
-                        "does not match committed trust root"
+                        "trusted_freeze_mismatch",
+                        detail=(
+                            f"'{chosen_version}' freeze_manifest "
+                            "does not match committed trust root"
+                        ),
                     )
             trusted_ok = True
 
         artifacts = manifest.get("artifacts", {})
         if not isinstance(artifacts, dict) or not artifacts:
-            return _err("corrupt_manifest: missing 'artifacts' SHA-256 map", trust_ok=trusted_ok)
+            return _err(
+                "corrupt_manifest",
+                detail="missing 'artifacts' SHA-256 map",
+                trust_ok=trusted_ok,
+            )
 
         bm_data: dict[str, Any] | None = None
         bm_file_sha: str | None = None
         if manifest_path == bundle_manifest_path:
             if not isinstance(manifest, dict):
                 return _err(
-                    "corrupt_manifest: bundle_manifest must be an object",
+                    "corrupt_manifest",
+                    detail="bundle_manifest must be an object",
                     trust_ok=trusted_ok,
                 )
             bm_data = manifest
@@ -509,16 +542,17 @@ class BundleManager:
                 loaded_bm = json.loads(bm_raw.decode("utf-8"))
                 if not isinstance(loaded_bm, dict):
                     return _err(
-                        "corrupt_manifest: bundle_manifest must be an object",
+                        "corrupt_manifest",
+                        detail="bundle_manifest must be an object",
                         trust_ok=trusted_ok,
                     )
                 bm_data = loaded_bm
             except Exception as exc:
-                return _err(f"corrupt_manifest: {exc}", trust_ok=trusted_ok)
+                return _err("corrupt_manifest", detail=str(exc), trust_ok=trusted_ok)
             if freeze_path.is_file() and bm_data.get("artifacts") != artifacts:
                 return _err(
-                    "bundle_freeze_manifest_mismatch: bundle_manifest artifacts "
-                    "differ from freeze_manifest",
+                    "bundle_freeze_manifest_mismatch",
+                    detail="bundle_manifest artifacts differ from freeze_manifest",
                     trust_ok=trusted_ok,
                 )
 
@@ -532,27 +566,33 @@ class BundleManager:
         permit_drill = self.allow_drill_only if allow_drill_only is None else allow_drill_only
         if is_drill_only and not permit_drill:
             return _err(
-                f"drill_only_blocked: bundle '{chosen_version}' is marked 'drill_only' "
-                "and blocked from production activation",
+                "drill_only_blocked",
+                detail=f"bundle '{chosen_version}' is marked 'drill_only' and blocked in prod",
                 trust_ok=trusted_ok,
             )
 
         for fname in REQUIRED_BUNDLE_FILES:
             if fname not in artifacts:
                 return _err(
-                    f"missing_artifact_hash: '{fname}' absent from manifest", trust_ok=trusted_ok
+                    "missing_artifact_hash",
+                    detail=f"'{fname}' absent from manifest",
+                    trust_ok=trusted_ok,
                 )
 
         verified_bytes: dict[str, bytes] = {}
         for fname, expected_sha in artifacts.items():
             fpath = target_dir / fname
             if not fpath.is_file():
-                return _err(f"missing_artifact: {fpath} not found", trust_ok=trusted_ok)
+                return _err(
+                    "missing_artifact",
+                    detail=f"{fpath} not found",
+                    trust_ok=trusted_ok,
+                )
             raw_bytes, actual_sha = read_and_hash_bytes(fpath)
             if actual_sha != expected_sha:
                 return _err(
-                    f"checksum_mismatch: {fname} expected {expected_sha[:12]} "
-                    f"got {actual_sha[:12]}",
+                    "checksum_mismatch",
+                    detail=f"{fname} expected {expected_sha[:12]} got {actual_sha[:12]}",
                     trust_ok=trusted_ok,
                 )
             verified_bytes[fname] = raw_bytes
@@ -574,7 +614,8 @@ class BundleManager:
             ]
             if mismatches:
                 return _err(
-                    f"runtime_version_mismatch: {', '.join(mismatches)}",
+                    "runtime_version_mismatch",
+                    detail=", ".join(mismatches),
                     sha_ok=True,
                     trust_ok=trusted_ok,
                     rt_ok=False,
@@ -591,7 +632,8 @@ class BundleManager:
             anomaly_detector = joblib.load(io.BytesIO(verified_bytes["anomaly_detector.joblib"]))
         except Exception as exc:
             return _err(
-                f"corrupt_artifact: failed loading bundle files ({exc})",
+                "corrupt_artifact",
+                detail=f"failed loading bundle files ({exc})",
                 sha_ok=True,
                 trust_ok=trusted_ok,
                 rt_ok=True,
@@ -678,6 +720,12 @@ class BundleManager:
             )
             if snapshot is None:
                 assert err is not None
+                logger.warning(
+                    "Rollback failed version=%s reason=%s detail=%s",
+                    target_version,
+                    err.reason,
+                    err.detail or err.reason,
+                )
                 raise RuntimeError(
                     f"Rollback aborted: bundle '{target_version}' failed verification "
                     f"({err.reason})."

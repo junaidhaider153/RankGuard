@@ -211,6 +211,7 @@ def create_app(
     def predict_single(record: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
         mgr: BundleManager = app.state.bundle_manager
         if not mgr.ready:
+            logger.warning("Readiness 503 on /predict: reason=%s", mgr.status_reason)
             raise HTTPException(status_code=503, detail=mgr.status_reason)
 
         valid_df, _, _, errors = validate_inference_records(
@@ -247,6 +248,7 @@ def create_app(
     def predict_batch(req: BatchPredictRequest) -> dict[str, Any]:
         mgr: BundleManager = app.state.bundle_manager
         if not mgr.ready:
+            logger.warning("Readiness 503 on /predict-batch: reason=%s", mgr.status_reason)
             raise HTTPException(status_code=503, detail=mgr.status_reason)
 
         limits = mgr.policy_cfg.service_limits
