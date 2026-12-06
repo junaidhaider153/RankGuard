@@ -39,6 +39,21 @@ for k, v in doc_pins.items():
 sk = serve.get("scikit-learn", "")
 pp_deps = " ".join(pp["project"]["dependencies"])
 if sk and f"scikit-learn>={'.'.join(sk.split('.')[:2])}" not in pp_deps: err(f"pyproject scikit-learn range does not match pinned {sk}")
+all_pinned = {**serve, **full}
+for group, specs in pp["project"].get("optional-dependencies", {}).items():
+    for spec in specs:
+        pm = re.match(r"^([A-Za-z0-9_.\-]+)\s*(.*)$", spec.strip())
+        if not pm: continue
+        pkg_name, constraint = pm.group(1).lower(), pm.group(2).strip()
+        if pkg_name in all_pinned:
+            if not constraint:
+                err(f"pyproject optional-dependencies.{group} '{spec}' must pin a version floor matching requirements ({all_pinned[pkg_name]})")
+            else:
+                pin_v = all_pinned[pkg_name]
+                maj_min = ".".join(pin_v.split(".")[:2])
+                maj = pin_v.split(".")[0]
+                if not (constraint.startswith(f">={maj_min}") or constraint.startswith(f">={maj}") or constraint.startswith(f"=={pin_v}")):
+                    err(f"pyproject optional-dependencies.{group} '{spec}' does not align with pinned {pin_v}")
 
 # ---- 3. Splits and budgets: config vs docs/AGENTS
 cfg = yaml.safe_load(read("configs/bank_marketing.yaml")); pol = yaml.safe_load(read("configs/policy_default.yaml"))

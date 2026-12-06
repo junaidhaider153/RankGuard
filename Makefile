@@ -1,4 +1,4 @@
-.PHONY: install lint format type test test-fast check clean handover
+.PHONY: install lint format type test test-fast check clean package handover
 
 PYTHON ?= python   # inside the 3.12 venv (.python-version); `python3.12` does not exist on Windows
 
@@ -27,6 +27,10 @@ clean:
 
 check:
 	$(PYTHON) scripts/check_consistency.py
+
+# Clean source archive without .venv, *.egg-info, caches, SQLite DBs, or sealed/raw data (S-17).
+package:
+	$(PYTHON) scripts/make_package.py
 
 # Cross-platform (pure-Python zipfile; no `zip` binary needed). Includes git-ignored artifact binaries + checksums.
 handover:

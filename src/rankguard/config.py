@@ -559,3 +559,12 @@ def load_trusted_bundles(path: Path | None = None) -> dict[str, dict[str, str]]:
         for ver, entry in bundles.items()
         if isinstance(entry, dict)
     }
+
+
+def format_repo_path(path: Path, root: Path | None = None) -> str:
+    """Format `path` as a repo-relative POSIX string when inside `root`, else POSIX."""
+    resolved_root = (root or get_repo_root()).resolve()
+    resolved_path = path.resolve()
+    if resolved_path.is_relative_to(resolved_root):
+        return resolved_path.relative_to(resolved_root).as_posix()
+    return resolved_path.as_posix()

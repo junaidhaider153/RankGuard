@@ -19,6 +19,7 @@ from sklearn.frozen import FrozenEstimator
 
 from rankguard.config import (
     BankMarketingConfig,
+    format_repo_path,
     get_repo_root,
     load_bank_marketing_config,
     write_json_lf,
@@ -342,8 +343,8 @@ def run_calibration_and_save(
             "prior shift."
         ),
         "artifacts": {
-            "clf_pipeline": str(clf_path),
-            "calibrator": str(cal_path),
+            "clf_pipeline": format_repo_path(clf_path, root),
+            "calibrator": format_repo_path(cal_path, root),
         },
         "selected_policy_val_probs": p_cal_pol if chosen_mode == "calibrated" else p_raw_pol,
     }

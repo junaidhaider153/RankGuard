@@ -28,6 +28,7 @@ from sklearn.metrics import (
 from rankguard.config import (
     BankMarketingConfig,
     PolicyConfig,
+    format_repo_path,
     get_repo_root,
     load_configs,
     write_json_lf,
@@ -379,5 +380,5 @@ def run_regression_lab(
         "scale_factor_fit_on_train_residuals": round(scale_factor, 6),
         "duan_smear_factor_fit_on_train": round(duan_factor, 6),
         "retransformation_bias_explanation": RETRANSFORMATION_BIAS_EXPLANATION,
-        "artifact_path": str(reg_path),
+        "artifact_path": format_repo_path(reg_path, root),
     }

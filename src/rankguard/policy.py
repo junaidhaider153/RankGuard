@@ -19,6 +19,7 @@ import pandas as pd
 from rankguard.config import (
     BankMarketingConfig,
     PolicyConfig,
+    format_repo_path,
     get_repo_root,
     load_configs,
     write_json_lf,
@@ -777,8 +778,8 @@ def evaluate_policy_on_policy_validation(
 
     return {
         "provenance": provenance,
-        "policy_json_path": str(policy_path),
-        "queue_csv_path": str(queue_path),
+        "policy_json_path": format_repo_path(policy_path, root),
+        "queue_csv_path": format_repo_path(queue_path, root),
         "share_above_ev_breakeven_p05": round(ev_res.share_above_breakeven, 6),
         "eligible_ev_count": ev_res.eligible_ev_count,
         "capacity_limit_20pct": ev_res.capacity_limit,

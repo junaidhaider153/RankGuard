@@ -24,6 +24,7 @@ from sklearn.pipeline import Pipeline
 
 from rankguard.config import (
     BankMarketingConfig,
+    format_repo_path,
     get_repo_root,
     load_bank_marketing_config,
     write_json_lf,
@@ -437,7 +438,7 @@ def _run_anomaly_detection(
         "contamination_grid": grid_results,
         "chosen_contamination_quantile": chosen_cont,
         "chosen_score_samples_cutoff": round(chosen_cutoff, 6),
-        "artifact_path": str(detector_path),
+        "artifact_path": format_repo_path(detector_path),
     }
 
 

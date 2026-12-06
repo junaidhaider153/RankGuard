@@ -397,14 +397,14 @@
     },
     "prior_shift_note": "Observed prevalence shifts from train (4.81%) to calibration (10.15%) and policy_validation (11.99%). The sigmoid calibrator adjusts the log-odds intercept to match calibration prevalence (~10.2%); future blocks remain exposed to further prior shift.",
     "artifacts": {
-      "clf_pipeline": "D:\\RankGuard\\artifacts\\v1.0.0\\clf_pipeline.joblib",
-      "calibrator": "D:\\RankGuard\\artifacts\\v1.0.0\\calibrator.joblib"
+      "clf_pipeline": "artifacts/v1.0.0/clf_pipeline.joblib",
+      "calibrator": "artifacts/v1.0.0/calibrator.joblib"
     }
   },
   "policy": {
     "provenance": "development:policy_validation_[28831,32950)",
-    "policy_json_path": "D:\\RankGuard\\artifacts\\v1.0.0\\policy.json",
-    "queue_csv_path": "D:\\RankGuard\\predictions\\policy_val_ranked_queue.csv",
+    "policy_json_path": "artifacts/v1.0.0/policy.json",
+    "queue_csv_path": "predictions/policy_val_ranked_queue.csv",
     "share_above_ev_breakeven_p05": 0.998301,
     "eligible_ev_count": 4112,
     "capacity_limit_20pct": 823,

@@ -9,13 +9,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 from rankguard.config import get_repo_root, write_json_lf
+from rankguard.data import DEFAULT_FINAL_METRICS_PATH as DEFAULT_FINAL_METRICS_PATH
 from rankguard.validation import (
     DEFAULT_FREEZE_MANIFEST_PATH,
     FinalTestLockError,
     validate_freeze_for_final_test,
 )
 
-DEFAULT_FINAL_METRICS_PATH = Path("reports/final_metrics.json")
 DEFAULT_RELEASE_DECISION_PATH = Path("reports/release_decision.json")
 ReleaseDecisionLabel = Literal["GO", "LIMITED PILOT", "NO-GO"]
 

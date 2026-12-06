@@ -225,7 +225,7 @@
     "scale_factor_fit_on_train_residuals": 1.473562,
     "duan_smear_factor_fit_on_train": 1.47103,
     "retransformation_bias_explanation": "By Jensen's inequality, for convex exp(z) - 1, E[exp(Z) - 1] > exp(E[Z]) - 1 when log-scale residuals have positive variance. Fitting a model on log1p(duration) and inverting with expm1 estimates the conditional geometric mean (closer to the median) rather than the conditional arithmetic mean, systematically under-forecasting total call-center workload. Similarly, absolute-error (L1) models estimate the conditional median of right-skewed duration and under-forecast total workload unless adjusted (e.g., via Duan smearing E[exp(eps)] or a training-residual scale factor).",
-    "artifact_path": "D:\\RankGuard\\artifacts\\v1.0.0\\reg_pipeline.joblib"
+    "artifact_path": "artifacts/v1.0.0/reg_pipeline.joblib"
   },
   "lab_b": {
     "scope": "development_rows_[0,32950)_only",
@@ -432,7 +432,7 @@
       ],
       "chosen_contamination_quantile": 0.02,
       "chosen_score_samples_cutoff": -0.61672,
-      "artifact_path": "D:\\RankGuard\\artifacts\\v1.0.0\\anomaly_detector.joblib"
+      "artifact_path": "artifacts/v1.0.0/anomaly_detector.joblib"
     }
   }
 }

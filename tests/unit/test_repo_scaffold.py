@@ -168,3 +168,52 @@ def test_committed_deliverables_and_reports_satisfy_srs_contracts() -> None:
         (ROOT / "artifacts" / "v1.0.1" / "freeze_manifest.json").read_text(encoding="utf-8")
     )
     assert "data_sha256" in fm and "split_sha256" in fm and "release_gates_sha256" in fm
+
+
+@pytest.mark.req("NFR-004", "NFR-007", "GOV-005")
+def test_s17_repo_hygiene_paths_single_default_and_clean_source_package(tmp_path: Path) -> None:
+    """S-17: Verify POSIX paths, single default constant, and clean source packaging."""
+    import importlib.util
+    import re
+    import zipfile
+
+    from rankguard import data as rg_data
+    from rankguard import release as rg_release
+    from rankguard import reporting as rg_reporting
+
+    assert rg_release.DEFAULT_FINAL_METRICS_PATH is rg_data.DEFAULT_FINAL_METRICS_PATH
+    assert rg_reporting.DEFAULT_FINAL_METRICS_PATH is rg_data.DEFAULT_FINAL_METRICS_PATH
+
+    bad_pat = re.compile(r"D:(?:\\|/)RankGuard", re.IGNORECASE)
+    for folder in (ROOT / "reports", ROOT / "notebooks"):
+        for fpath in sorted(folder.iterdir()):
+            if fpath.is_file() and fpath.suffix in {".json", ".md", ".ipynb"}:
+                assert not bad_pat.search(fpath.read_text(encoding="utf-8")), (
+                    f"Host-specific path found in {fpath}"
+                )
+
+    spec = importlib.util.spec_from_file_location(
+        "make_package", ROOT / "scripts" / "make_package.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mp)
+
+    # Synthetic workspace containing banned artifacts/caches alongside clean source
+    (tmp_path / "src" / "rankguard").mkdir(parents=True)
+    (tmp_path / "src" / "rankguard" / "__init__.py").write_text("", encoding="utf-8")
+    (tmp_path / "src" / "rankguard.egg-info").mkdir()
+    (tmp_path / "src" / "rankguard.egg-info" / "PKG-INFO").write_text("stale", encoding="utf-8")
+    (tmp_path / ".venv" / "Scripts").mkdir(parents=True)
+    (tmp_path / ".venv" / "Scripts" / "python.exe").write_text("bin", encoding="utf-8")
+    (tmp_path / "telemetry.db").write_text("sqlite", encoding="utf-8")
+    (tmp_path / "data" / "sealed").mkdir(parents=True)
+    (tmp_path / "data" / "sealed" / "final_test.parquet").write_text("sealed", encoding="utf-8")
+
+    out_zip, count = mp.build_source_package(tmp_path, output_path=tmp_path / "pkg.zip")
+    assert count == 1
+    with zipfile.ZipFile(out_zip) as zf:
+        names = set(zf.namelist())
+    assert "src/rankguard/__init__.py" in names
+    assert all(".venv" not in n and ".egg-info" not in n for n in names)
+    assert all("telemetry.db" not in n and "sealed" not in n for n in names)

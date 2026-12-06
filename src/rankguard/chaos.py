@@ -17,7 +17,12 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 
 from rankguard.api import create_app
-from rankguard.config import BankMarketingConfig, get_repo_root, load_bank_marketing_config
+from rankguard.config import (
+    BankMarketingConfig,
+    format_repo_path,
+    get_repo_root,
+    load_bank_marketing_config,
+)
 from rankguard.evaluate import average_precision, binary_target, brier_score
 from rankguard.features import (
     LEAKAGE_STAMP,
@@ -685,7 +690,8 @@ def run_all_chaos_drills(
         f"- **Seed:** `{seed}` | **Total Drills:** `{len(incidents)}` "
         f"| **Passed:** `{passed_cnt}/{len(incidents)}`",
         f"- **Non-helpful attempted fixes (`fix_helped=False`):** `{', '.join(non_helpful)}`",
-        f"- **Incident Log:** `{inc_path.as_posix()}` | **Postmortems:** `{pm_path.as_posix()}`",
+        f"- **Incident Log:** `{format_repo_path(inc_path, root)}` "
+        f"| **Postmortems:** `{format_repo_path(pm_path, root)}`",
         "",
         "| ID | Drill | Category | Fix Helped | Outcome | Impact Summary |",
         "| :---: | :--- | :--- | :---: | :---: | :--- |",

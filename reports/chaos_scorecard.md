@@ -2,7 +2,7 @@
 
 - **Seed:** `42` | **Total Drills:** `16` | **Passed:** `16/16`
 - **Non-helpful attempted fixes (`fix_helped=False`):** `D05, D11`
-- **Incident Log:** `D:/RankGuard/reports/incident_log.csv` | **Postmortems:** `D:/RankGuard/reports/postmortems.md`
+- **Incident Log:** `reports/incident_log.csv` | **Postmortems:** `reports/postmortems.md`
 
 | ID | Drill | Category | Fix Helped | Outcome | Impact Summary |
 | :---: | :--- | :--- | :---: | :---: | :--- |

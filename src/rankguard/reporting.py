@@ -27,7 +27,14 @@ from rankguard.config import (
     load_configs,
     write_json_lf,
 )
-from rankguard.data import DEFAULT_DATA_MANIFEST_PATH, load_dev_data, load_final_test
+from rankguard.data import (
+    DEFAULT_DATA_MANIFEST_PATH,
+    load_dev_data,
+    load_final_test,
+)
+from rankguard.data import (
+    DEFAULT_FINAL_METRICS_PATH as DEFAULT_FINAL_METRICS_PATH,
+)
 from rankguard.evaluate import average_precision, binary_target, classification_metrics
 from rankguard.policy import (
     call_none_baseline,
@@ -46,7 +53,6 @@ from rankguard.validation import (
 
 DEFAULT_DEV_ERROR_REPORT_PATH = Path("reports/dev_error_analysis.json")
 DEFAULT_REHEARSAL_METRICS_PATH = Path("reports/rehearsal_metrics.json")
-DEFAULT_FINAL_METRICS_PATH = Path("reports/final_metrics.json")
 DEFAULT_ACCESS_LOG_PATH = Path("reports/final_test_access_log.json")
 DEFAULT_CONSUMED_RECEIPT_PATH = Path("data/manifests/.final_test_consumed.json")
 
