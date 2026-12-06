@@ -47,6 +47,7 @@ def _mock_freeze_manifest() -> dict[str, Any]:
         json.dumps(gates, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     return {
+        "freeze_version": "v1.0.1",
         "data_sha256": "d" * 64,
         "split_sha256": "s" * 64,
         "release_gates_sha256": gates_sha,
@@ -76,7 +77,21 @@ def _mock_final_metrics(
     hard_fail: int = 0,
 ) -> dict[str, Any]:
     return {
+        "split": "final_test",
+        "bundle_version": "v1.0.1",
+        "freeze_manifest_sha256": "f" * 64,
         "hard_operational_or_parity_failures": hard_fail,
+        "feature_contract_audit": {
+            "passed": True,
+            "schema_matches_freeze": True,
+            "forbidden_hits": [],
+        },
+        "slice_collapse_audit": {
+            "passed": True,
+            "inconclusive": False,
+            "checked_slices": ["age_30_to_50"],
+            "collapsed_slices": [],
+        },
         "mean_calibrated_probability": 0.105,
         "random_baseline_ap_at_test_prevalence": random_ap,
         "classification": {
@@ -237,9 +252,73 @@ def test_release_gate_all_truth_table_combinations() -> None:
     sc_bad = _mock_final_metrics()
     sc_bad["slice_collapse_audit"] = {
         "passed": False,
+        "checked_slices": ["age_30_to_50"],
         "collapsed_slices": [{"slice": "age_30_to_50", "within_slice_lift": 0.2}],
     }
     assert evaluate_release_gates_from_dicts(sc_bad, fm)["decision"] == "NO-GO"
+
+
+@pytest.mark.req("GOV-004")
+def test_release_engine_fails_closed_on_wrong_evidence_missing_audits_and_empty_slices(
+    tmp_path: Path,
+) -> None:
+    """P0-1: Reject wrong split, forged provenance, missing audits, and empty checked_slices."""
+    from rankguard.reporting import compute_slice_collapse_audit
+
+    fm = _mock_freeze_manifest()
+
+    # 1. Wrong split / rehearsal metrics must fail closed (both synthetic and real rehearsal file)
+    rehearsal_like = _mock_final_metrics()
+    rehearsal_like["split"] = "policy_validation"
+    with pytest.raises(FinalTestLockError, match="non-final split"):
+        evaluate_release_gates_from_dicts(rehearsal_like, fm)
+
+    root = get_repo_root()
+    with pytest.raises(FinalTestLockError, match="non-final split"):
+        compute_release_decision(
+            final_metrics_path=root / "reports" / "rehearsal_metrics.json",
+            freeze_manifest_path=root / "artifacts" / "v1.0.1" / "freeze_manifest.json",
+            output_path=tmp_path / "should_not_exist.json",
+        )
+    assert not (tmp_path / "should_not_exist.json").exists()
+
+    # 2. Deleting any required audit key raises FinalTestLockError instead of defaulting to pass
+    for key in (
+        "hard_operational_or_parity_failures",
+        "feature_contract_audit",
+        "slice_collapse_audit",
+    ):
+        missing = _mock_final_metrics()
+        del missing[key]
+        with pytest.raises(FinalTestLockError):
+            evaluate_release_gates_from_dicts(missing, fm)
+
+    # 3. Forged provenance fields raise FinalTestLockError
+    for field, bad_val, match in (
+        ("freeze_manifest_sha256", "0" * 64, "SHA-256 mismatch"),
+        ("bundle_version", "v9.9.9", "Bundle version mismatch"),
+        ("split", "calibration", "non-final split"),
+    ):
+        forged = _mock_final_metrics()
+        forged[field] = bad_val
+        with pytest.raises(FinalTestLockError, match=match):
+            evaluate_release_gates_from_dicts(forged, fm)
+
+    # 4. Empty checked_slices is inconclusive, never a pass
+    empty_audit = compute_slice_collapse_audit([])
+    assert empty_audit["inconclusive"] is True
+    assert empty_audit["passed"] is False
+
+    empty_slices_metrics = _mock_final_metrics()
+    empty_slices_metrics["slice_collapse_audit"] = {
+        "passed": True,
+        "checked_slices": [],
+        "collapsed_slices": [],
+    }
+    inconclusive_res = evaluate_release_gates_from_dicts(empty_slices_metrics, fm)
+    assert inconclusive_res["decision"] == "NO-GO"
+    assert inconclusive_res["gate_checks"]["no_severe_slice_collapse"]["inconclusive"] is True
+    assert inconclusive_res["gate_checks"]["no_severe_slice_collapse"]["passed"] is False
 
 
 @pytest.mark.req("GOV-003")

@@ -25,6 +25,66 @@ def _canonical_sha256(payload: Any) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _validate_metrics_provenance_and_audits(
+    final_metrics: dict[str, Any],
+    freeze_manifest: dict[str, Any],
+) -> tuple[int, dict[str, Any], dict[str, Any]]:
+    """Fail closed if evidence split, bundle provenance, or required audits are missing/forged."""
+    split = final_metrics.get("split")
+    if split != "final_test":
+        raise FinalTestLockError(
+            f"Refusing release decision for non-final split {split!r}; "
+            "split == 'final_test' required."
+        )
+
+    freeze_version = freeze_manifest.get("freeze_version")
+    if not isinstance(freeze_version, str) or not freeze_version.strip():
+        raise FinalTestLockError("Freeze manifest missing non-empty 'freeze_version'.")
+    bundle_version = final_metrics.get("bundle_version")
+    if bundle_version != freeze_version:
+        raise FinalTestLockError(
+            f"Bundle version mismatch: metrics={bundle_version!r} != freeze={freeze_version!r}."
+        )
+
+    freeze_sha = freeze_manifest.get("freeze_manifest_sha256")
+    if not isinstance(freeze_sha, str) or not freeze_sha.strip():
+        raise FinalTestLockError("Freeze manifest missing non-empty 'freeze_manifest_sha256'.")
+    metrics_sha = final_metrics.get("freeze_manifest_sha256")
+    if metrics_sha != freeze_sha:
+        raise FinalTestLockError(
+            f"Freeze manifest SHA-256 mismatch: metrics={metrics_sha!r} != freeze={freeze_sha!r}."
+        )
+
+    if "hard_operational_or_parity_failures" not in final_metrics:
+        raise FinalTestLockError(
+            "Metrics missing required 'hard_operational_or_parity_failures' audit count."
+        )
+    raw_hard = final_metrics["hard_operational_or_parity_failures"]
+    if isinstance(raw_hard, bool) or not isinstance(raw_hard, int):
+        raise FinalTestLockError(
+            f"Invalid 'hard_operational_or_parity_failures' type: {type(raw_hard).__name__}."
+        )
+
+    fc_audit = final_metrics.get("feature_contract_audit")
+    if not isinstance(fc_audit, dict) or not isinstance(fc_audit.get("passed"), bool):
+        raise FinalTestLockError(
+            "Metrics missing valid 'feature_contract_audit' dictionary with bool 'passed'."
+        )
+
+    sc_audit = final_metrics.get("slice_collapse_audit")
+    if (
+        not isinstance(sc_audit, dict)
+        or not isinstance(sc_audit.get("passed"), bool)
+        or not isinstance(sc_audit.get("checked_slices"), list)
+    ):
+        raise FinalTestLockError(
+            "Metrics missing valid 'slice_collapse_audit' with bool 'passed' "
+            "and list 'checked_slices'."
+        )
+
+    return raw_hard, fc_audit, sc_audit
+
+
 def evaluate_release_gates_from_dicts(
     final_metrics: dict[str, Any],
     freeze_manifest: dict[str, Any],
@@ -40,6 +100,10 @@ def evaluate_release_gates_from_dicts(
             f"release_gates hash mismatch ({computed_gates_sha} != {expected_gates_sha})."
         )
 
+    hard_failures, fc_audit, sc_audit = _validate_metrics_provenance_and_audits(
+        final_metrics, freeze_manifest
+    )
+
     go_cfg = gates["go"]
     dev_pol = freeze_manifest["dev_metrics"]["policy_validation"]
     dev_brier = float(dev_pol["brier_score"])
@@ -54,11 +118,10 @@ def evaluate_release_gates_from_dicts(
     offline_val_20 = float(pol20["offline_value"])
     test_brier = float(clf["brier_score"])
     rel_brier_det = (test_brier - dev_brier) / dev_brier if dev_brier > 0 else float("inf")
-    hard_failures = int(final_metrics.get("hard_operational_or_parity_failures", 0))
-    fc_audit = final_metrics.get("feature_contract_audit", {"passed": True})
-    feature_contract_valid = bool(fc_audit.get("passed", True))
-    sc_audit = final_metrics.get("slice_collapse_audit", {"passed": True})
-    no_slice_collapse = bool(sc_audit.get("passed", True))
+    feature_contract_valid = bool(fc_audit["passed"])
+    checked_slices = list(sc_audit["checked_slices"])
+    slice_inconclusive = len(checked_slices) == 0
+    no_slice_collapse = (not slice_inconclusive) and bool(sc_audit["passed"])
 
     max_brier_det = float(go_cfg["max_relative_brier_deterioration_vs_policy_val"])
     max_hard_fail = int(go_cfg["max_hard_operational_or_parity_failures"])
@@ -74,12 +137,13 @@ def evaluate_release_gates_from_dicts(
         "feature_contract_valid": {
             "passed": feature_contract_valid,
             "forbidden_hits": fc_audit.get("forbidden_hits", []),
-            "schema_matches_freeze": fc_audit.get("schema_matches_freeze", True),
+            "schema_matches_freeze": fc_audit.get("schema_matches_freeze"),
         },
         "no_severe_slice_collapse": {
             "passed": no_slice_collapse,
+            "inconclusive": slice_inconclusive,
             "collapsed_slices": sc_audit.get("collapsed_slices", []),
-            "checked_slices": sc_audit.get("checked_slices", []),
+            "checked_slices": checked_slices,
         },
         "ap_ci_lower_gt_random_ap": {
             "passed": (ap_ci_lower is not None) and (float(ap_ci_lower) > random_ap),
@@ -121,7 +185,10 @@ def evaluate_release_gates_from_dicts(
         if not fc_ok:
             reasons.append("feature contract violation")
         if not slice_ok:
-            reasons.append("severe unmitigated slice collapse")
+            if slice_inconclusive:
+                reasons.append("slice collapse audit inconclusive (checked_slices empty)")
+            else:
+                reasons.append("severe unmitigated slice collapse")
         rationale = f"NO-GO triggered by mandatory no-go criteria: {', '.join(reasons)}."
     elif ap_ok and lift_ok and val_ok and brier_ok:
         decision = "GO"

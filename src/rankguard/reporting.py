@@ -733,7 +733,8 @@ def compute_slice_collapse_audit(
                 }
             )
     return {
-        "passed": len(collapsed) == 0,
+        "passed": bool(checked_slices) and len(collapsed) == 0,
+        "inconclusive": len(checked_slices) == 0,
         "min_selected": int(min_selected),
         "min_within_lift": float(min_within_lift),
         "checked_slices": checked_slices,
