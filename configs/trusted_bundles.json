@@ -3,9 +3,10 @@
   "active_bundle": "v1.0.2",
   "trusted_bundles": {
     "v0.9.0": {
-      "freeze_manifest_file_sha256": "19f208d715aa0590639f29ce99ab5bd704b52e980e889e1f3a64540639c75757",
-      "freeze_manifest_sha256": "ea8908ed62ba2a93ed1d66a5ff11b31e42c5c895682afedde92afdc064e13d3b",
-      "bundle_manifest_file_sha256": "45c2051e1c229a31158ffcdd64147e8b8a755d5e65fcfe44c60e0edf4d87022a"
+      "bundle_role": "drill_only",
+      "freeze_manifest_file_sha256": "c0a75596d28e876fc657a058c1eefd107cae13ad67ad0e91a8df8046d64e53b6",
+      "freeze_manifest_sha256": "0e26483cac9a952404a56d2a85661b2f2c85275e7dc657160dc0495943185595",
+      "bundle_manifest_file_sha256": "8a19ac2dd7522f1e5f0c6f887f58b9008f930b217286daf15eb6b3047ef44fdf"
     },
     "v1.0.0": {
       "freeze_manifest_file_sha256": "628df2033d597508d535f6b4a1b7a0f29c1ab93905cf78bcb9a934298e6541c1",

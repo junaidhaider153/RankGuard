@@ -244,6 +244,7 @@ class LoadedBundle:
     trusted_root_verified: bool
     runtime_verified: bool
     bundle_manifest_sha256: str
+    bundle_role: str = "production"
 
 
 @dataclass(frozen=True)
@@ -267,6 +268,7 @@ class BundleManager:
         policy_cfg: PolicyConfig | None = None,
         trusted_bundles: dict[str, dict[str, str]] | None = None,
         require_trusted_root: bool = True,
+        allow_drill_only: bool = False,
     ) -> None:
         b_def, p_def = load_configs()
         self.bank_cfg = bank_cfg or b_def
@@ -277,6 +279,7 @@ class BundleManager:
             trusted_bundles if trusted_bundles is not None else load_trusted_bundles()
         )
         self.require_trusted_root = require_trusted_root
+        self.allow_drill_only = allow_drill_only
 
         self._swap_lock = threading.Lock()
         self._bundle: LoadedBundle | None = None
@@ -399,6 +402,7 @@ class BundleManager:
         bundle_dir: Path | None = None,
         expected_freeze_sha256: str | None = None,
         require_trusted_root: bool | None = None,
+        allow_drill_only: bool | None = None,
     ) -> tuple[LoadedBundle | None, _BundleLoadError | None]:
         """Verify manifests, checksums, and runtime, returning an immutable `LoadedBundle`."""
         chosen_version = version or (
@@ -500,6 +504,21 @@ class BundleManager:
                     trust_ok=trusted_ok,
                 )
 
+        is_drill_only = (
+            manifest.get("bundle_role") == "drill_only"
+            or manifest.get("production_eligible") is False
+            or (bm_data or {}).get("bundle_role") == "drill_only"
+            or (bm_data or {}).get("production_eligible") is False
+            or (trusted_entry or {}).get("bundle_role") == "drill_only"
+        )
+        permit_drill = self.allow_drill_only if allow_drill_only is None else allow_drill_only
+        if is_drill_only and not permit_drill:
+            return _err(
+                f"drill_only_blocked: bundle '{chosen_version}' is marked 'drill_only' "
+                "and blocked from production activation",
+                trust_ok=trusted_ok,
+            )
+
         for fname in REQUIRED_BUNDLE_FILES:
             if fname not in artifacts:
                 return _err(
@@ -596,6 +615,7 @@ class BundleManager:
             trusted_root_verified=trusted_ok,
             runtime_verified=True,
             bundle_manifest_sha256=bm_hash,
+            bundle_role="drill_only" if is_drill_only else "production",
         )
         return snapshot, None
 
@@ -606,6 +626,7 @@ class BundleManager:
         bundle_dir: Path | None = None,
         expected_freeze_sha256: str | None = None,
         require_trusted_root: bool | None = None,
+        allow_drill_only: bool | None = None,
     ) -> bool:
         """Load, verify, and atomically swap an immutable bundle snapshot (S-08)."""
         with self._swap_lock:
@@ -614,6 +635,7 @@ class BundleManager:
                 bundle_dir=bundle_dir,
                 expected_freeze_sha256=expected_freeze_sha256,
                 require_trusted_root=require_trusted_root,
+                allow_drill_only=allow_drill_only,
             )
             if snapshot is None:
                 assert err is not None
@@ -629,6 +651,7 @@ class BundleManager:
         *,
         activated_by: str = "system",
         require_freeze: bool = True,
+        allow_drill_only: bool | None = None,
     ) -> bool:
         """Verify target once, swap atomically, and update registry only on success (S-08)."""
         target_dir = self._resolve_bundle_dir(target_version)
@@ -639,7 +662,10 @@ class BundleManager:
                     f"Rollback aborted: bundle '{target_version}' lacks freeze_manifest.json."
                 )
         with self._swap_lock:
-            snapshot, err = self._build_loaded_bundle(target_version)
+            snapshot, err = self._build_loaded_bundle(
+                target_version,
+                allow_drill_only=allow_drill_only,
+            )
             if snapshot is None:
                 assert err is not None
                 raise RuntimeError(
@@ -677,6 +703,7 @@ class BundleManager:
         return {
             "status": "ready",
             "model_version": bundle.model_version,
+            "bundle_role": bundle.bundle_role,
             "schema_version": str(bundle.feature_schema.get("schema_version", "unknown")),
             "policy_version": str(bundle.policy_spec.get("policy_version", "unknown")),
             "storage_backend": "local" if self.store is not None else "none",
@@ -997,8 +1024,9 @@ class MockBundle(BundleManager):
         bundle_dir: Path | None = None,
         expected_freeze_sha256: str | None = None,
         require_trusted_root: bool | None = None,
+        allow_drill_only: bool | None = None,
     ) -> bool:
-        del version, bundle_dir, expected_freeze_sha256, require_trusted_root
+        del version, bundle_dir, expected_freeze_sha256, require_trusted_root, allow_drill_only
         return self.ready
 
     def _score_valid_dataframe(

@@ -233,18 +233,28 @@ def chaos_run(
 def rollback(
     to_version: Annotated[
         str,
-        typer.Option("--to-version", help="Target prior bundle version (e.g. v0.9.0)."),
+        typer.Option(
+            "--to-version",
+            help="Target prior production bundle version (e.g. v1.0.0; v0.9.0 is drill_only).",
+        ),
     ],
     reason: Annotated[
         str,
         typer.Option("--reason", help="Audit reason for rolling back."),
     ] = "cli_rollback",
+    allow_drill_only: Annotated[
+        bool,
+        typer.Option(
+            "--allow-drill-only",
+            help="Explicitly permit drill_only bundles for non-production drills.",
+        ),
+    ] = False,
 ) -> None:
     """Roll back the active model bundle pointer and verify readiness."""
     store = get_telemetry_store()
     mgr = BundleManager(store=store)
     try:
-        ok = mgr.rollback(to_version, reason, activated_by="cli")
+        ok = mgr.rollback(to_version, reason, activated_by="cli", allow_drill_only=allow_drill_only)
     except (RuntimeError, ValueError) as exc:
         typer.secho(f"ERROR: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc

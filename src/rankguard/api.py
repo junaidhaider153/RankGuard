@@ -345,10 +345,17 @@ def create_app(
 
         mgr: BundleManager = app.state.bundle_manager
         try:
-            ok = mgr.rollback(req.version, req.reason, activated_by=actor)
+            ok = mgr.rollback(
+                req.version,
+                req.reason,
+                activated_by=actor,
+                allow_drill_only=False,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
+            if "drill_only_blocked" in str(exc):
+                raise HTTPException(status_code=403, detail=str(exc)) from exc
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not ok:
             raise HTTPException(status_code=503, detail=mgr.status_reason)

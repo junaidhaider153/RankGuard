@@ -22,5 +22,17 @@
     "policy.json": "0d5487c55089486e911a07d0269ce7c7e55ffe9806ebc36ac53a02fcf05ed378",
     "reference_stats.json": "68c50955224f7bbf84353c6b844107edf9c99c3826fb54a7697cb725f6456524",
     "signal_gate_report.json": "af60125155b10309dffc73f4550de9ee39ca0cfc7ab4ed9df12e1acc7e8f3622"
+  },
+  "bundle_role": "drill_only",
+  "production_eligible": false,
+  "classifier": {
+    "algorithm": "LogisticRegression",
+    "hyperparameters": {
+      "C": 0.5,
+      "max_iter": 500,
+      "random_state": 42
+    },
+    "calibrator_method": "sigmoid",
+    "note": "Synthetic rollback drill bundle only; blocked from production activation (D-7 / P1-1)."
   }
 }

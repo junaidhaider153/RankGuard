@@ -784,3 +784,68 @@ def test_v102_d5_release_gate_truth_table_and_missing_evidence() -> None:
     del missing_chunked["policy"]["batched_1000_eval"]
     with pytest.raises(FinalTestLockError, match="v1.0.2 release gates require"):
         evaluate_release_gates_from_dicts(missing_chunked, fm)
+
+
+@pytest.mark.req("GOV-001", "GOV-004", "OPS-007")
+def test_v090_drill_only_metadata_and_production_block(tmp_path: Path) -> None:
+    """D-7 / P1-1: Verify v0.9.0 carries truthful metadata and is blocked from production."""
+    from typer.testing import CliRunner
+
+    from rankguard.cli import app as cli_app
+    from rankguard.config import resolve_active_bundle, write_json_lf
+
+    root = get_repo_root()
+    v090 = root / "artifacts" / "v0.9.0"
+    bm = json.loads((v090 / "bundle_manifest.json").read_text(encoding="utf-8"))
+    fm = json.loads((v090 / "freeze_manifest.json").read_text(encoding="utf-8"))
+    fm_v102 = json.loads(
+        (root / "artifacts" / "v1.0.2" / "freeze_manifest.json").read_text(encoding="utf-8")
+    )
+
+    assert bm["bundle_role"] == "drill_only"
+    assert bm["production_eligible"] is False
+    assert bm["classifier"]["hyperparameters"]["C"] == pytest.approx(0.5)
+
+    assert fm["bundle_role"] == "drill_only"
+    assert fm["production_eligible"] is False
+    assert fm["classifier_spec"]["hyperparameters"]["C"] == pytest.approx(0.5)
+    assert fm["dev_metrics"]["policy_validation"]["average_precision"] != pytest.approx(
+        fm_v102["dev_metrics"]["policy_validation"]["average_precision"]
+    )
+    assert fm["release_gates"]["status"] == "drill_only"
+    assert fm["release_gates"]["production_activation_allowed"] is False
+
+    # Production BundleManager rejects v0.9.0 load and rollback
+    prod_mgr = BundleManager(bundles_root=root / "artifacts")
+    assert prod_mgr.load("v0.9.0") is False
+    assert "drill_only_blocked" in prod_mgr.status_reason
+    with pytest.raises(RuntimeError, match="drill_only_blocked"):
+        prod_mgr.rollback("v0.9.0", "should_fail")
+
+    # Release gating & frozen eval refuse drill_only bundle
+    with pytest.raises(FinalTestLockError, match="drill_only"):
+        evaluate_release_gates_from_dicts(_mock_final_metrics(), fm)
+
+    drill_mgr = BundleManager(bundles_root=root / "artifacts", allow_drill_only=True)
+    assert drill_mgr.load("v0.9.0") is True
+    assert drill_mgr.health_payload()["bundle_role"] == "drill_only"
+    with pytest.raises(FinalTestLockError, match="drill_only"):
+        evaluate_frozen_split(drill_mgr, split="policy_validation")
+
+    # resolve_active_bundle rejects trusted_bundles pointing active_bundle to drill_only
+    bad_tb = tmp_path / "trusted_bundles.json"
+    write_json_lf(
+        bad_tb,
+        {
+            "active_bundle": "v0.9.0",
+            "trusted_bundles": {"v0.9.0": {"bundle_role": "drill_only"}},
+        },
+    )
+    with pytest.raises(ValueError, match="drill_only"):
+        resolve_active_bundle(bad_tb)
+
+    # CLI rollback rejects v0.9.0 without --allow-drill-only
+    runner = CliRunner()
+    cli_res = runner.invoke(cli_app, ["rollback", "--to-version", "v0.9.0"])
+    assert cli_res.exit_code != 0
+    assert "drill_only_blocked" in cli_res.output

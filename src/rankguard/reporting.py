@@ -1001,6 +1001,14 @@ def evaluate_frozen_split(
     freeze_manifest = validate_freeze_for_final_test(
         f_path, allow_final_test=True if split == "policy_validation" else allow_final_test
     )
+    if (
+        freeze_manifest.get("bundle_role") == "drill_only"
+        or freeze_manifest.get("production_eligible") is False
+    ):
+        raise FinalTestLockError(
+            f"Bundle '{freeze_manifest.get('freeze_version')}' is marked 'drill_only' "
+            "and is blocked from frozen evaluation."
+        )
 
     for fname, expected_sha in freeze_manifest["artifacts"].items():
         fpath = b_dir / fname

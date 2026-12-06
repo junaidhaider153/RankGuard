@@ -189,50 +189,74 @@ def test_cli_score_batch_errors_and_rollback_to_prior_bundle(
     assert len(errs_df) == 1
     assert errs_df.loc[0, "code"] == "invalid_type"
 
-    # Rollback test using isolated copy of artifacts & isolated SQLite store
+    # Production rollback test between production-eligible bundles (v1.0.2 -> v1.0.0 -> v1.0.2),
+    # while v0.9.0 (drill_only) is explicitly blocked from production activation (D-7 / P1-1)
     bundles_copy = tmp_path / "bundles"
+    shutil.copytree(get_repo_root() / "artifacts" / "v1.0.2", bundles_copy / "v1.0.2")
     shutil.copytree(get_repo_root() / "artifacts" / "v1.0.0", bundles_copy / "v1.0.0")
     shutil.copytree(get_repo_root() / "artifacts" / "v0.9.0", bundles_copy / "v0.9.0")
-    store = LocalSQLiteStore(db_path=tmp_path / "rb.db", default_bundle_version="v1.0.0")
+    store = LocalSQLiteStore(db_path=tmp_path / "rb.db", default_bundle_version="v1.0.2")
     mgr = BundleManager(bundles_root=bundles_copy, store=store, bank_cfg=cfg, policy_cfg=pol_cfg)
     assert mgr.load() is True
     client = TestClient(create_app(manager=mgr))
-    assert client.get("/health").json()["model_version"] == "v1.0.0"
+    assert client.get("/health").json()["model_version"] == "v1.0.2"
+    assert client.get("/health").json()["bundle_role"] == "production"
 
     monkeypatch.setenv("RANKGUARD_ADMIN_TOKEN", "s05-secret-token")
     headers = {
         "Authorization": "Bearer s05-secret-token",
         "X-Admin-Actor": "release-lead",
     }
+    # drill_only v0.9.0 must be blocked over HTTP (403)
+    blocked_resp = client.post(
+        "/bundles/activate",
+        json={"version": "v0.9.0", "reason": "attempt_drill_in_prod"},
+        headers=headers,
+    )
+    assert blocked_resp.status_code == 403
+    assert "drill_only_blocked" in blocked_resp.json()["detail"]
+    assert client.get("/health").json()["model_version"] == "v1.0.2"
+
+    # Rollback to production-eligible prior bundle v1.0.0 succeeds and audits actor
     rb_resp = client.post(
         "/bundles/activate",
-        json={"version": "v0.9.0", "reason": "canary_regression"},
+        json={"version": "v1.0.0", "reason": "canary_regression"},
         headers=headers,
     )
     assert rb_resp.status_code == 200
-    assert rb_resp.json()["model_version"] == "v0.9.0"
-    assert client.get("/health").json()["model_version"] == "v0.9.0"
-    assert store.get_active_bundle_version() == "v0.9.0"
+    assert rb_resp.json()["model_version"] == "v1.0.0"
+    assert client.get("/health").json()["model_version"] == "v1.0.0"
+    assert store.get_active_bundle_version() == "v1.0.0"
 
     # Verify actor audit recorded in bundle_registry
     with store._connect() as conn:
         row = conn.execute(
-            "SELECT activated_by, rollback_reason FROM bundle_registry WHERE version='v0.9.0'"
+            "SELECT activated_by, rollback_reason FROM bundle_registry WHERE version='v1.0.0'"
         ).fetchone()
     assert row is not None
     assert row["activated_by"] == "release-lead"
     assert row["rollback_reason"] == "canary_regression"
 
-    # Restore v1.0.0 cleanly
+    # Restore v1.0.2 cleanly
     assert (
         client.post(
             "/bundles/activate",
-            json={"version": "v1.0.0", "reason": "restore"},
+            json={"version": "v1.0.2", "reason": "restore"},
             headers=headers,
         ).status_code
         == 200
     )
-    assert client.get("/health").json()["model_version"] == "v1.0.0"
+    assert client.get("/health").json()["model_version"] == "v1.0.2"
+
+    # Explicit drill mode can inspect/load v0.9.0 with bundle_role='drill_only'
+    drill_mgr = BundleManager(
+        bundles_root=bundles_copy,
+        bank_cfg=cfg,
+        policy_cfg=pol_cfg,
+        allow_drill_only=True,
+    )
+    assert drill_mgr.load("v0.9.0") is True
+    assert drill_mgr.health_payload()["bundle_role"] == "drill_only"
 
 
 @pytest.mark.req("OPS-007")
@@ -242,13 +266,14 @@ def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
 ) -> None:
     cfg, pol_cfg = load_configs()
     bundles_copy = tmp_path / "bundles"
+    shutil.copytree(get_repo_root() / "artifacts" / "v1.0.2", bundles_copy / "v1.0.2")
     shutil.copytree(get_repo_root() / "artifacts" / "v1.0.0", bundles_copy / "v1.0.0")
     shutil.copytree(get_repo_root() / "artifacts" / "v0.9.0", bundles_copy / "v0.9.0")
     # Unfrozen bundle v0.8.0 (missing freeze_manifest.json)
-    shutil.copytree(bundles_copy / "v0.9.0", bundles_copy / "v0.8.0")
+    shutil.copytree(bundles_copy / "v1.0.0", bundles_copy / "v0.8.0")
     (bundles_copy / "v0.8.0" / "freeze_manifest.json").unlink()
 
-    store = LocalSQLiteStore(db_path=tmp_path / "sec.db", default_bundle_version="v1.0.0")
+    store = LocalSQLiteStore(db_path=tmp_path / "sec.db", default_bundle_version="v1.0.2")
     mgr = BundleManager(bundles_root=bundles_copy, store=store, bank_cfg=cfg, policy_cfg=pol_cfg)
     assert mgr.load() is True
 
@@ -256,7 +281,7 @@ def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
 
     # 1. Unset token -> 404 (disabled by default)
     monkeypatch.delenv("RANKGUARD_ADMIN_TOKEN", raising=False)
-    assert client.post("/bundles/activate", json={"version": "v0.9.0"}).status_code == 404
+    assert client.post("/bundles/activate", json={"version": "v1.0.0"}).status_code == 404
 
     # 2. Serverless mode -> 404 even with token
     monkeypatch.setenv("RANKGUARD_ADMIN_TOKEN", "strong-admin-token")
@@ -264,7 +289,7 @@ def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
     assert (
         client.post(
             "/bundles/activate",
-            json={"version": "v0.9.0"},
+            json={"version": "v1.0.0"},
             headers={"Authorization": "Bearer strong-admin-token"},
         ).status_code
         == 404
@@ -272,11 +297,11 @@ def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
     monkeypatch.delenv("VERCEL", raising=False)
 
     # 3. Missing header -> 401; wrong token -> 403
-    assert client.post("/bundles/activate", json={"version": "v0.9.0"}).status_code == 401
+    assert client.post("/bundles/activate", json={"version": "v1.0.0"}).status_code == 401
     assert (
         client.post(
             "/bundles/activate",
-            json={"version": "v0.9.0"},
+            json={"version": "v1.0.0"},
             headers={"Authorization": "Bearer wrong-token"},
         ).status_code
         == 403
@@ -296,11 +321,15 @@ def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
         assert resp.status_code == 422, f"Expected 422 for {bad_ver!r}, got {resp.status_code}"
         assert mgr.load(version=bad_ver) is False
 
-    # 5. Bundle missing freeze_manifest.json rejected on rollback -> 400
-    assert mgr.load("v1.0.0") is True
+    # 5. Bundle missing freeze_manifest.json -> 400; drill_only v0.9.0 -> 403
+    assert mgr.load("v1.0.2") is True
     r_unfrozen = client.post("/bundles/activate", json={"version": "v0.8.0"}, headers=good_headers)
     assert r_unfrozen.status_code == 400
     assert "freeze_manifest.json" in r_unfrozen.json()["detail"]
+
+    r_drill = client.post("/bundles/activate", json={"version": "v0.9.0"}, headers=good_headers)
+    assert r_drill.status_code == 403
+    assert "drill_only_blocked" in r_drill.json()["detail"]
 
     # 6. P0-6: Unauthenticated flood must never starve legitimate admin budget
     rl_app = create_app(manager=mgr, activate_rate_limit=2, auth_fail_rate_limit=10)
@@ -308,23 +337,17 @@ def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
     for i in range(10):
         bad_headers = {"Authorization": "Bearer wrong-token"} if i % 2 else {}
         bad_r = attacker_c.post(
-            "/bundles/activate", json={"version": "v0.9.0"}, headers=bad_headers
+            "/bundles/activate", json={"version": "v1.0.0"}, headers=bad_headers
         )
         assert bad_r.status_code == (403 if i % 2 else 401)
     # 11th bad attempt from attacker IP hits per-IP auth-failure cap (429)
-    assert attacker_c.post("/bundles/activate", json={"version": "v0.9.0"}).status_code == 429
+    assert attacker_c.post("/bundles/activate", json={"version": "v1.0.0"}).status_code == 429
 
     # Different IP is unaffected by 10.0.0.1's failure rate limit
     other_ip_c = TestClient(rl_app, client=("10.0.0.2", 50000))
-    assert other_ip_c.post("/bundles/activate", json={"version": "v0.9.0"}).status_code == 401
+    assert other_ip_c.post("/bundles/activate", json={"version": "v1.0.0"}).status_code == 401
 
     # Legitimate authenticated admin (even from 10.0.0.1) keeps full budget (2 x 200, then 429)
-    assert (
-        attacker_c.post(
-            "/bundles/activate", json={"version": "v0.9.0"}, headers=good_headers
-        ).status_code
-        == 200
-    )
     assert (
         attacker_c.post(
             "/bundles/activate", json={"version": "v1.0.0"}, headers=good_headers
@@ -333,7 +356,13 @@ def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
     )
     assert (
         attacker_c.post(
-            "/bundles/activate", json={"version": "v0.9.0"}, headers=good_headers
+            "/bundles/activate", json={"version": "v1.0.2"}, headers=good_headers
+        ).status_code
+        == 200
+    )
+    assert (
+        attacker_c.post(
+            "/bundles/activate", json={"version": "v1.0.0"}, headers=good_headers
         ).status_code
         == 429
     )

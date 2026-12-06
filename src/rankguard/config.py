@@ -598,6 +598,10 @@ def resolve_active_bundle(path: Path | None = None) -> str:
         raise ValueError(
             f"active_bundle '{active}' not registered in 'trusted_bundles' at {resolved}."
         )
+    if isinstance(bundles[active], dict) and bundles[active].get("bundle_role") == "drill_only":
+        raise ValueError(
+            f"active_bundle '{active}' in {resolved} is marked 'drill_only' and cannot be active."
+        )
     return active
 
 

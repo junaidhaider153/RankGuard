@@ -90,6 +90,14 @@ def evaluate_release_gates_from_dicts(
     freeze_manifest: dict[str, Any],
 ) -> dict[str, Any]:
     """Evaluate pre-registered release gates against finalized metrics & freeze manifest."""
+    if (
+        freeze_manifest.get("bundle_role") == "drill_only"
+        or freeze_manifest.get("production_eligible") is False
+    ):
+        raise FinalTestLockError(
+            f"Bundle '{freeze_manifest.get('freeze_version')}' is marked 'drill_only' "
+            "and is blocked from release gating."
+        )
     expected_gates_sha = str(freeze_manifest.get("release_gates_sha256", ""))
     gates = freeze_manifest.get("release_gates")
     if not isinstance(gates, dict):

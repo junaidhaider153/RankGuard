@@ -50,18 +50,24 @@ def test_rollback_single_load_and_registry_failure_restores_bundle(
     """S-08: rollback loads joblibs once and never leaves registry diverging from active state."""
     root = get_repo_root()
     bundles_copy = tmp_path / "artifacts"
-    shutil.copytree(root / "artifacts" / "v1.0.1", bundles_copy / "v1.0.1")
+    shutil.copytree(root / "artifacts" / "v1.0.2", bundles_copy / "v1.0.2")
+    shutil.copytree(root / "artifacts" / "v1.0.0", bundles_copy / "v1.0.0")
     shutil.copytree(root / "artifacts" / "v0.9.0", bundles_copy / "v0.9.0")
-    shutil.copytree(root / "artifacts" / "v0.9.0", bundles_copy / "v0.8.0")
+    shutil.copytree(root / "artifacts" / "v1.0.0", bundles_copy / "v0.8.0")
     (bundles_copy / "v0.8.0" / "freeze_manifest.json").unlink()
 
     cfg, pol_cfg = load_configs()
-    store = LocalSQLiteStore(db_path=tmp_path / "rb.db", default_bundle_version="v1.0.1")
+    store = LocalSQLiteStore(db_path=tmp_path / "rb.db", default_bundle_version="v1.0.2")
     mgr = BundleManager(bundles_root=bundles_copy, store=store, bank_cfg=cfg, policy_cfg=pol_cfg)
-    assert mgr.load("v1.0.1"), mgr.status_reason
-    assert mgr.health_payload()["model_version"] == "v1.0.1"
+    assert mgr.load("v1.0.2"), mgr.status_reason
+    assert mgr.health_payload()["model_version"] == "v1.0.2"
 
-    # Count joblib.load calls during rollback -> must be exactly 4 (one bundle load, no double load)
+    # D-7 / P1-1: Production manager must refuse rollback to drill_only v0.9.0
+    with pytest.raises(RuntimeError, match="drill_only_blocked"):
+        mgr.rollback("v0.9.0", "blocked_in_production")
+    assert mgr.active_version == "v1.0.2"
+
+    # Count joblib.load calls during production rollback -> must be exactly 4 (no double load)
     orig_joblib_load = joblib.load
     load_count = 0
 
@@ -71,16 +77,16 @@ def test_rollback_single_load_and_registry_failure_restores_bundle(
         return orig_joblib_load(path, *args, **kwargs)
 
     monkeypatch.setattr("rankguard.predict.joblib.load", _counting_load)
-    assert mgr.rollback("v0.9.0", "single_load_check", activated_by="tester") is True
+    assert mgr.rollback("v1.0.0", "single_load_check", activated_by="tester") is True
     assert load_count == 4
-    assert mgr.health_payload()["model_version"] == "v0.9.0"
-    assert store.get_active_bundle_version() == "v0.9.0"
+    assert mgr.health_payload()["model_version"] == "v1.0.0"
+    assert store.get_active_bundle_version() == "v1.0.0"
 
     # Failed rollback (unfrozen bundle) keeps active bundle and registry untouched
     with pytest.raises(RuntimeError, match="lacks freeze_manifest"):
         mgr.rollback("v0.8.0", "bad_unfrozen")
-    assert mgr.active_version == "v0.9.0"
-    assert store.get_active_bundle_version() == "v0.9.0"
+    assert mgr.active_version == "v1.0.0"
+    assert store.get_active_bundle_version() == "v1.0.0"
 
     # Store failure rolls back in-memory snapshot atomically so registry & memory never diverge
     def _failing_set(*_args: Any, **_kwargs: Any) -> None:
@@ -88,9 +94,9 @@ def test_rollback_single_load_and_registry_failure_restores_bundle(
 
     monkeypatch.setattr(store, "set_active_bundle_version", _failing_set)
     with pytest.raises(OSError, match="sqlite write failure"):
-        mgr.rollback("v1.0.1", "should_revert")
-    assert mgr.active_version == "v0.9.0"
-    assert mgr.health_payload()["model_version"] == "v0.9.0"
+        mgr.rollback("v1.0.2", "should_revert")
+    assert mgr.active_version == "v1.0.0"
+    assert mgr.health_payload()["model_version"] == "v1.0.0"
 
 
 @pytest.mark.req("OPS-007")
@@ -99,13 +105,18 @@ def test_concurrent_predict_batch_and_50_rollbacks_no_mixed_version(tmp_path: Pa
     """S-08: 8 scoring threads x 50 rollbacks produce zero mixed-version or failed responses."""
     root = get_repo_root()
     bundles_copy = tmp_path / "artifacts"
-    shutil.copytree(root / "artifacts" / "v1.0.1", bundles_copy / "v1.0.1")
+    shutil.copytree(root / "artifacts" / "v1.0.2", bundles_copy / "v1.0.2")
     shutil.copytree(root / "artifacts" / "v0.9.0", bundles_copy / "v0.9.0")
 
     cfg, pol_cfg = load_configs()
     dev_df = load_dev_data(cfg)
-    mgr_probe = BundleManager(bundles_root=bundles_copy, bank_cfg=cfg, policy_cfg=pol_cfg)
-    assert mgr_probe.load("v1.0.1")
+    mgr_probe = BundleManager(
+        bundles_root=bundles_copy,
+        bank_cfg=cfg,
+        policy_cfg=pol_cfg,
+        allow_drill_only=True,
+    )
+    assert mgr_probe.load("v1.0.2")
     req_cols = list(mgr_probe.feature_schema["required_columns"])
 
     sample = dev_df.iloc[28831:28841].copy()
@@ -119,15 +130,26 @@ def test_concurrent_predict_batch_and_50_rollbacks_no_mixed_version(tmp_path: Pa
 
     # Precompute exact signature probability per bundle version to detect any mixed-version response
     expected_probs: dict[str, list[float]] = {}
-    for ver in ("v0.9.0", "v1.0.1"):
-        m = BundleManager(bundles_root=bundles_copy, bank_cfg=cfg, policy_cfg=pol_cfg)
+    for ver in ("v0.9.0", "v1.0.2"):
+        m = BundleManager(
+            bundles_root=bundles_copy,
+            bank_cfg=cfg,
+            policy_cfg=pol_cfg,
+            allow_drill_only=True,
+        )
         assert m.load(ver)
         out = m.score_batch(records, log_telemetry=False)
         expected_probs[ver] = [r["subscription_probability"] for r in out["results"]]
 
-    store = LocalSQLiteStore(db_path=tmp_path / "stress.db", default_bundle_version="v1.0.1")
-    mgr = BundleManager(bundles_root=bundles_copy, store=store, bank_cfg=cfg, policy_cfg=pol_cfg)
-    assert mgr.load("v1.0.1")
+    store = LocalSQLiteStore(db_path=tmp_path / "stress.db", default_bundle_version="v1.0.2")
+    mgr = BundleManager(
+        bundles_root=bundles_copy,
+        store=store,
+        bank_cfg=cfg,
+        policy_cfg=pol_cfg,
+        allow_drill_only=True,
+    )
+    assert mgr.load("v1.0.2")
     client = TestClient(create_app(manager=mgr))
 
     stop_flag = False
@@ -155,7 +177,7 @@ def test_concurrent_predict_batch_and_50_rollbacks_no_mixed_version(tmp_path: Pa
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures = [pool.submit(_worker, i) for i in range(8)]
         for step in range(50):
-            target = "v0.9.0" if step % 2 == 0 else "v1.0.1"
+            target = "v0.9.0" if step % 2 == 0 else "v1.0.2"
             assert mgr.rollback(target, f"stress_{step}", activated_by="stress_test") is True
         stop_flag = True
         counts = [f.result() for f in futures]
