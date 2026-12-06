@@ -45,11 +45,15 @@ from rankguard.features import (
 )
 from rankguard.monitor import (
     DRIFT_FORMULAS,
+    build_monitoring_reference_stats,
     compute_categorical_drift,
+    compute_near_constant_numeric_drift,
     compute_psi,
     evaluate_delayed_outcomes,
     monitor_batch,
     replay_natural_drift,
+    replay_policy_validation_against_monitoring_ref,
+    route_monitoring_alerts,
 )
 from rankguard.policy import (
     PolicySelectionResult,
@@ -173,6 +177,7 @@ __all__ = [
     "brier_score",
     "build_candidate_pipeline",
     "build_hgb_pipeline",
+    "build_monitoring_reference_stats",
     "build_regression_candidate",
     "build_sparse_pipeline",
     "call_none_baseline",
@@ -185,6 +190,7 @@ __all__ = [
     "compute_feature_contract_audit",
     "compute_handling_minutes",
     "compute_native_vs_permutation_importance",
+    "compute_near_constant_numeric_drift",
     "compute_operational_parity_failures",
     "compute_psi",
     "compute_regression_metrics",
@@ -228,8 +234,10 @@ __all__ = [
     "paired_fold_differences",
     "random_baseline",
     "replay_natural_drift",
+    "replay_policy_validation_against_monitoring_ref",
     "resolve_feature_columns",
     "roc_auc",
+    "route_monitoring_alerts",
     "run_adversarial_validation",
     "run_all_chaos_drills",
     "run_bounded_tuning",

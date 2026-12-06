@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import logging
+import os
 import time
+import urllib.request
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,16 +22,33 @@ from rankguard.config import (
     write_json_lf,
 )
 from rankguard.evaluate import average_precision, binary_target, brier_score
+from rankguard.features import resolve_feature_columns
 from rankguard.policy import evaluate_policy_metrics
 from rankguard.predict import BundleManager
 from rankguard.regression import compute_regression_metrics
 from rankguard.storage.base import TelemetryStore
 from rankguard.validation import assert_no_final_test_rows
 
+logger = logging.getLogger("rankguard.monitor")
+
+AUTO_RETRAIN_POLICY = "disabled_by_design"
+DEFAULT_MONITORING_REF_PATH = Path("reports/monitoring_reference_stats.json")
+
+ALERT_OWNERS: dict[str, str] = {
+    "bundle_integrity": "ml_oncall",
+    "schema_row_rejections": "data_eng",
+    "psi_consecutive_batches": "ml_oncall",
+    "near_constant_consecutive_batches": "ml_oncall",
+    "missing_unknown_consecutive_batches": "data_eng",
+    "labeled_ap_drop": "ml_lead",
+    "labeled_lift_drop": "ml_lead",
+}
+
 DRIFT_FORMULAS: dict[str, str] = {
     "PSI": "sum((actual_i - expected_i) * ln(actual_i / expected_i)) with Laplace eps=1e-6",
     "TVD": "0.5 * sum(|p_i - q_i|) over reference + unknown + __unseen__ buckets (eps=1e-6)",
     "JSD": "0.5 * KL(P || M) + 0.5 * KL(Q || M), M = 0.5 * (P + Q) (eps=1e-6)",
+    "NEAR_CONSTANT_NUMERIC": "Binary mode-vs-other JSD/TVD when reference mode share >= 0.90",
 }
 
 
@@ -142,6 +163,201 @@ def compute_categorical_drift(
     }
 
 
+def _is_near_constant_numeric_ref(
+    ref_q: Mapping[str, Any], *, share_threshold: float = 0.90
+) -> bool:
+    """Return True when a numeric reference entry is near-constant (degenerate quantiles)."""
+    if bool(ref_q.get("is_near_constant", False)):
+        return True
+    if ref_q.get("mode_share") is not None and float(ref_q["mode_share"]) >= share_threshold:
+        return True
+    edges = ref_q.get("bin_edges", [])
+    if len(edges) < 2:
+        return True
+    unique_cnt = len(set(float(x) for x in edges))
+    if unique_cnt < 2:
+        return True
+    # Quantile edges dominated by identical endpoints (e.g., 10 zeros of 11 quantile points)
+    median_val = ref_q.get("median", edges[len(edges) // 2])
+    mode_edge_frac = sum(1 for x in edges if float(x) == float(median_val)) / len(edges)
+    return mode_edge_frac >= share_threshold
+
+
+def compute_near_constant_numeric_drift(
+    actual_values: Sequence[float] | np.ndarray[Any, Any],
+    mode_value: float,
+    ref_mode_share: float,
+    *,
+    eps: float = 1e-6,
+) -> dict[str, float]:
+    """Compute binary mode-vs-other TVD/JSD drift for near-constant numeric columns (S-10)."""
+    act_arr = np.asarray(actual_values, dtype=float)
+    act_arr = act_arr[np.isfinite(act_arr)]
+    if act_arr.size == 0:
+        return {
+            "mode_value": float(mode_value),
+            "ref_mode_share": round(float(ref_mode_share), 6),
+            "actual_mode_share": 0.0,
+            "mode_delta_pp": 0.0,
+            "tvd": 0.0,
+            "jsd": 0.0,
+        }
+    actual_mode_share = float(np.mean(act_arr == float(mode_value)))
+    ref_dist = {
+        "mode": max(0.0, min(1.0, float(ref_mode_share))),
+        "non_mode": max(0.0, 1.0 - float(ref_mode_share)),
+    }
+    labels = pd.Series(["mode" if float(v) == float(mode_value) else "non_mode" for v in act_arr])
+    d = compute_categorical_drift(labels, ref_dist, eps=eps)
+    return {
+        "mode_value": float(mode_value),
+        "ref_mode_share": round(float(ref_mode_share), 6),
+        "actual_mode_share": round(actual_mode_share, 6),
+        "mode_delta_pp": round((actual_mode_share - float(ref_mode_share)) * 100.0, 3),
+        "tvd": d["tvd"],
+        "jsd": d["jsd"],
+    }
+
+
+def build_monitoring_reference_stats(
+    dev_df: pd.DataFrame,
+    cfg: BankMarketingConfig | None = None,
+    *,
+    variant: str = "A_no_regime",
+    baseline_metrics: dict[str, Any] | None = None,
+    output_path: Path | None = None,
+) -> dict[str, Any]:
+    """Build monitoring-only reference stats from `train + calibration [0, 28831)` (S-10)."""
+    config = cfg or load_bank_marketing_config()
+    assert_no_final_test_rows(dev_df, config)
+    t0, _ = config.splits.partitions.train
+    _, c1 = config.splits.partitions.calibration
+    ref_df = dev_df.iloc[t0:c1].copy()
+
+    resolved = resolve_feature_columns(config, feature_set="set_a", variant=variant)
+    n_bins = config.monitoring.psi_num_bins
+    quantile_probs = np.linspace(0.0, 1.0, n_bins + 1)
+    share_thresh = config.monitoring.alerts.near_constant_share_threshold
+
+    numeric_refs: dict[str, Any] = {}
+    for col in ("age", "previous", "pdays"):
+        vals = pd.to_numeric(ref_df[col], errors="coerce").dropna().to_numpy(dtype=float)
+        if vals.size == 0:
+            continue
+        uniq_vals, counts = np.unique(vals, return_counts=True)
+        top_idx = int(np.argmax(counts))
+        mode_val = float(uniq_vals[top_idx])
+        mode_share = float(counts[top_idx] / vals.size)
+        is_nc = mode_share >= share_thresh
+        edges = np.quantile(vals, quantile_probs).tolist()
+        uniq_edges = np.unique(np.asarray(edges, dtype=float))
+        ref_probs: list[float] | None = None
+        if not is_nc and uniq_edges.size >= 2:
+            interior = uniq_edges[1:-1]
+            full_edges = np.concatenate(([-np.inf], interior, [np.inf]))
+            h_counts, _ = np.histogram(vals, bins=full_edges)
+            ref_probs = [round(float(c / vals.size), 6) for c in h_counts]
+        numeric_refs[col] = {
+            "bin_edges": [float(x) for x in edges],
+            "ref_probs": ref_probs,
+            "is_near_constant": is_nc,
+            "mode_value": mode_val,
+            "mode_share": round(mode_share, 6),
+            "min": float(np.min(vals)),
+            "median": float(np.median(vals)),
+            "p95": float(np.quantile(vals, 0.95)),
+            "max": float(np.max(vals)),
+        }
+
+    categorical_refs: dict[str, Any] = {}
+    for col in resolved.categorical_columns:
+        vc = ref_df[col].astype(str).value_counts(normalize=True)
+        categorical_refs[col] = {
+            "distribution": {str(k): round(float(v), 6) for k, v in vc.items()},
+            "unknown_rate": round(float(vc.get("unknown", 0.0)), 6),
+            "null_rate": round(float(ref_df[col].isna().mean()), 6),
+        }
+
+    y_bin = (
+        ref_df[config.dataset.target_column].astype(str) == config.dataset.positive_label
+    ).astype(int)
+    payload: dict[str, Any] = {
+        "scope": "monitoring_only_not_for_training",
+        "reference_partition": f"train_plus_calibration_[{t0},{c1})",
+        "policy_note": (
+            "Used solely as drift-monitoring baseline. Base classifier fits on train [0,24712) "
+            "and calibrator fits on calibration [24712,28831)."
+        ),
+        "rows": int(len(ref_df)),
+        "prevalence": round(float(y_bin.mean()), 6),
+        "psi_num_bins": n_bins,
+        "smoothing_epsilon": config.monitoring.smoothing_epsilon,
+        "numeric_quantiles": numeric_refs,
+        "categorical_distributions": categorical_refs,
+        "baseline_performance": baseline_metrics or {},
+    }
+    if output_path is not None:
+        write_json_lf(output_path, payload)
+    return payload
+
+
+def route_monitoring_alerts(
+    alerts: Sequence[Mapping[str, Any]],
+    *,
+    batch_id: str,
+    model_version: str,
+    alert_sink_path: Path | None = None,
+    webhook_url: str | None = None,
+) -> int:
+    """Route monitoring alerts to logger, JSONL file sink, and optional webhook (S-10)."""
+    if not alerts:
+        return 0
+    routed = 0
+    lines: list[str] = []
+    ts = datetime.now(UTC).isoformat()
+    for raw_alert in alerts:
+        rule = str(raw_alert.get("rule", "unknown"))
+        owner = str(raw_alert.get("owner") or ALERT_OWNERS.get(rule, "ml_oncall"))
+        event = {
+            "timestamp_utc": ts,
+            "batch_id": batch_id,
+            "model_version": model_version,
+            "severity": str(raw_alert.get("severity", "WARN")),
+            "owner": owner,
+            "rule": rule,
+            "message": str(raw_alert.get("message", "")),
+        }
+        if event["severity"] == "HARD_FAIL":
+            logger.error("monitoring_alert %s", json.dumps(event))
+        else:
+            logger.warning("monitoring_alert %s", json.dumps(event))
+        lines.append(json.dumps(event))
+        routed += 1
+
+    sink_env = os.environ.get("RANKGUARD_ALERT_LOG_PATH", "").strip()
+    sink = alert_sink_path or (Path(sink_env) if sink_env else None)
+    if sink is not None:
+        sink.parent.mkdir(parents=True, exist_ok=True)
+        with sink.open("a", encoding="utf-8", newline="\n") as handle:
+            for line in lines:
+                handle.write(line + "\n")
+
+    hook = (webhook_url or os.environ.get("RANKGUARD_ALERT_WEBHOOK_URL", "")).strip()
+    if hook:
+        try:
+            req = urllib.request.Request(
+                hook,
+                data=json.dumps({"batch_id": batch_id, "alerts": list(alerts)}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=2.0):
+                pass
+        except Exception as exc:
+            logger.warning("alert_webhook_failed batch_id=%s error=%s", batch_id, exc)
+    return routed
+
+
 def monitor_batch(
     batch_df: pd.DataFrame | Sequence[Mapping[str, Any]],
     manager: BundleManager,
@@ -150,6 +366,8 @@ def monitor_batch(
     batch_id: str | None = None,
     prior_reports: Sequence[Mapping[str, Any]] | None = None,
     store: TelemetryStore | None = None,
+    reference_stats: Mapping[str, Any] | None = None,
+    alert_sink_path: Path | None = None,
 ) -> dict[str, Any]:
     """Run Layer 1 (inputs) + Layer 2 (outputs) monitoring and consecutive-batch alerts."""
     config = cfg or load_bank_marketing_config()
@@ -164,15 +382,23 @@ def monitor_batch(
             "rejected_rows": len(batch_df),
             "psi": {},
             "jsd": {},
+            "near_constant_numeric_drift": {},
             "alerts": [
                 {
                     "severity": "HARD_FAIL",
+                    "owner": ALERT_OWNERS["bundle_integrity"],
                     "rule": "bundle_integrity",
                     "message": manager.status_reason,
                 }
             ],
-            "auto_retrain_triggered": False,
+            "auto_retrain_policy": AUTO_RETRAIN_POLICY,
         }
+        route_monitoring_alerts(
+            report["alerts"],
+            batch_id=bid,
+            model_version=manager.active_version,
+            alert_sink_path=alert_sink_path,
+        )
         if active_store is not None:
             active_store.save_drift_report(report)
         return report
@@ -185,25 +411,37 @@ def monitor_batch(
     valid_indices = [r["row_index"] for r in scored["results"]]
     valid_df = raw_df.iloc[valid_indices] if valid_indices else pd.DataFrame()
 
-    ref_stats = manager.reference_stats
+    ref_stats = reference_stats if reference_stats is not None else manager.reference_stats
     eps = config.monitoring.smoothing_epsilon
     alerts_cfg = config.monitoring.alerts
 
     psi_map: dict[str, float] = {}
+    near_constant_map: dict[str, dict[str, float]] = {}
     quantiles_map: dict[str, dict[str, float]] = {}
     if len(valid_df) > 0:
         for col, ref_q in ref_stats.get("numeric_quantiles", {}).items():
             if col in valid_df.columns:
                 vals = pd.to_numeric(valid_df[col], errors="coerce").dropna().to_numpy(dtype=float)
                 if vals.size > 0:
-                    psi_val = compute_psi_from_ref_counts(
-                        None, vals, bin_edges=ref_q["bin_edges"], eps=eps
-                    )
-                    psi_map[col] = round(psi_val, 6)
                     quantiles_map[col] = {
                         "p50": round(float(np.median(vals)), 4),
                         "p95": round(float(np.quantile(vals, 0.95)), 4),
                     }
+                    if _is_near_constant_numeric_ref(
+                        ref_q, share_threshold=alerts_cfg.near_constant_share_threshold
+                    ):
+                        mode_val = float(
+                            ref_q.get("mode_value", ref_q.get("median", ref_q["bin_edges"][0]))
+                        )
+                        mode_share = float(ref_q.get("mode_share", 0.995))
+                        near_constant_map[col] = compute_near_constant_numeric_drift(
+                            vals, mode_val, mode_share, eps=eps
+                        )
+                    else:
+                        psi_val = compute_psi_from_ref_counts(
+                            ref_q.get("ref_probs"), vals, bin_edges=ref_q["bin_edges"], eps=eps
+                        )
+                        psi_map[col] = round(psi_val, 6)
 
     cat_drift: dict[str, dict[str, float]] = {}
     jsd_map: dict[str, float] = {}
@@ -251,12 +489,13 @@ def monitor_batch(
         alerts.append(
             {
                 "severity": "WARN",
+                "owner": ALERT_OWNERS["schema_row_rejections"],
                 "rule": "schema_row_rejections",
                 "message": f"{scored['rejected_count']} row(s) failed input contract.",
             }
         )
 
-    # Numeric PSI > 0.20 for 2 consecutive batches
+    # Numeric PSI > 0.20 for 2 consecutive batches (continuous features only)
     high_psi_cols = [c for c, v in psi_map.items() if v > alerts_cfg.psi_threshold]
     if high_psi_cols and prev_report is not None:
         prev_psi = prev_report.get("psi", {})
@@ -267,11 +506,40 @@ def monitor_batch(
             alerts.append(
                 {
                     "severity": "INVESTIGATE",
+                    "owner": ALERT_OWNERS["psi_consecutive_batches"],
                     "rule": "psi_consecutive_batches",
                     "columns": consec_psi,
                     "message": (
                         f"PSI > {alerts_cfg.psi_threshold} for 2 consecutive batches on "
-                        f"{consec_psi}; auto_retrain_triggered=False."
+                        f"{consec_psi}; auto_retrain_policy={AUTO_RETRAIN_POLICY}."
+                    ),
+                }
+            )
+
+    # Near-constant numeric regime shift via binary JSD > threshold for 2 consecutive batches
+    high_nc_cols = [
+        c
+        for c, d in near_constant_map.items()
+        if float(d.get("jsd", 0.0)) > alerts_cfg.near_constant_jsd_threshold
+    ]
+    if high_nc_cols and prev_report is not None:
+        prev_nc = prev_report.get("layer1_inputs", {}).get("near_constant_numeric_drift", {})
+        consec_nc = [
+            c
+            for c in high_nc_cols
+            if float(prev_nc.get(c, {}).get("jsd", 0.0)) > alerts_cfg.near_constant_jsd_threshold
+        ]
+        if consec_nc:
+            alerts.append(
+                {
+                    "severity": "INFO",
+                    "owner": ALERT_OWNERS["near_constant_consecutive_batches"],
+                    "rule": "near_constant_consecutive_batches",
+                    "columns": consec_nc,
+                    "message": (
+                        f"Binary regime JSD > {alerts_cfg.near_constant_jsd_threshold} on "
+                        f"near-constant numeric column(s) {consec_nc}; "
+                        f"auto_retrain_policy={AUTO_RETRAIN_POLICY}."
                     ),
                 }
             )
@@ -291,6 +559,7 @@ def monitor_batch(
             alerts.append(
                 {
                     "severity": "INVESTIGATE",
+                    "owner": ALERT_OWNERS["missing_unknown_consecutive_batches"],
                     "rule": "missing_unknown_consecutive_batches",
                     "message": (
                         f"Unknown rate delta +{max_unknown_delta_pp:.2f} pp > "
@@ -310,6 +579,7 @@ def monitor_batch(
         "jsd": jsd_map,
         "layer1_inputs": {
             "quantiles": quantiles_map,
+            "near_constant_numeric_drift": near_constant_map,
             "categorical_drift": cat_drift,
             "unknown_delta_pp": unknown_delta_cols,
             "max_unknown_delta_pp": round(max_unknown_delta_pp, 3),
@@ -328,10 +598,16 @@ def monitor_batch(
             "latency_ms": round(latency_ms, 2),
         },
         "alerts": alerts,
-        "auto_retrain_triggered": False,
+        "auto_retrain_policy": AUTO_RETRAIN_POLICY,
         "formulas": DRIFT_FORMULAS,
         "_scored_results": scored["results"],
     }
+    route_monitoring_alerts(
+        alerts,
+        batch_id=bid,
+        model_version=str(scored["model_version"]),
+        alert_sink_path=alert_sink_path,
+    )
     if active_store is not None:
         persist_copy = {k: v for k, v in out_report.items() if not k.startswith("_")}
         active_store.save_drift_report(persist_copy)
@@ -349,7 +625,12 @@ def evaluate_delayed_outcomes(
     config = cfg or load_bank_marketing_config()
     joined = store.get_joined_outcomes(limit=limit)
     if not joined:
-        return {"joined_rows": 0, "positives": 0, "alerts": [], "auto_retrain_triggered": False}
+        return {
+            "joined_rows": 0,
+            "positives": 0,
+            "alerts": [],
+            "auto_retrain_policy": AUTO_RETRAIN_POLICY,
+        }
 
     y_true = np.array([int(r["observed_y"]) for r in joined], dtype=np.int64)
     probs = np.array([float(r["probability"]) for r in joined], dtype=float)
@@ -394,10 +675,11 @@ def evaluate_delayed_outcomes(
                 alerts.append(
                     {
                         "severity": "RETRAIN_REVIEW",
+                        "owner": ALERT_OWNERS["labeled_ap_drop"],
                         "rule": "labeled_ap_drop",
                         "message": (
                             f"AP dropped {ap_drop:.1f}% vs ref ({ap:.4f} vs {float(ref_ap):.4f}); "
-                            "auto_retrain_triggered=False."
+                            f"auto_retrain_policy={AUTO_RETRAIN_POLICY}."
                         ),
                     }
                 )
@@ -409,9 +691,11 @@ def evaluate_delayed_outcomes(
                 alerts.append(
                     {
                         "severity": "RETRAIN_REVIEW",
+                        "owner": ALERT_OWNERS["labeled_lift_drop"],
                         "rule": "labeled_lift_drop",
                         "message": (
-                            f"Lift dropped {lift_drop:.1f}% vs ref; auto_retrain_triggered=False."
+                            f"Lift dropped {lift_drop:.1f}% vs ref; "
+                            f"auto_retrain_policy={AUTO_RETRAIN_POLICY}."
                         ),
                     }
                 )
@@ -432,8 +716,72 @@ def evaluate_delayed_outcomes(
         "offline_value": round(float(pol_m["offline_value"]), 2) if sufficient_pos else None,
         "mae_seconds": reg_m["mae_seconds"] if (sufficient_pos and reg_m is not None) else None,
         "alerts": alerts,
-        "auto_retrain_triggered": False,
+        "auto_retrain_policy": AUTO_RETRAIN_POLICY,
     }
+
+
+def replay_policy_validation_against_monitoring_ref(
+    dev_df: pd.DataFrame,
+    manager: BundleManager,
+    cfg: BankMarketingConfig | None = None,
+    *,
+    monitoring_ref: Mapping[str, Any] | None = None,
+    output_path: Path | None = None,
+    alert_sink_path: Path | None = None,
+) -> dict[str, Any]:
+    """Replay `policy_validation` against `train+calibration` monitoring reference (S-10)."""
+    config = cfg or load_bank_marketing_config()
+    assert_no_final_test_rows(dev_df, config)
+    ref_stats = (
+        monitoring_ref
+        if monitoring_ref is not None
+        else build_monitoring_reference_stats(dev_df, config)
+    )
+    p0, p1 = config.splits.partitions.policy_validation
+    pol_df = dev_df.iloc[p0:p1].copy()
+    batch_size = config.monitoring.replay_batch_size
+    req_cols = list(manager.feature_schema["required_columns"])
+
+    batch_summaries: list[dict[str, Any]] = []
+    prior_reports: list[dict[str, Any]] = []
+    for idx, start in enumerate(range(0, len(pol_df), batch_size)):
+        chunk = pol_df.iloc[start : start + batch_size]
+        payload_df = chunk[["record_id", *req_cols]].copy()
+        bid = f"pol_val_mon_b{idx + 1}"
+        rep = monitor_batch(
+            payload_df,
+            manager,
+            config,
+            batch_id=bid,
+            prior_reports=prior_reports,
+            reference_stats=ref_stats,
+            alert_sink_path=alert_sink_path,
+        )
+        prior_reports.insert(0, rep)
+        batch_summaries.append(
+            {
+                "batch_id": bid,
+                "rows": len(chunk),
+                "valid_rows": rep["valid_rows"],
+                "psi": rep["psi"],
+                "near_constant_numeric_drift": rep["layer1_inputs"]["near_constant_numeric_drift"],
+                "jsd": rep["jsd"],
+                "alerts": rep["alerts"],
+                "auto_retrain_policy": rep["auto_retrain_policy"],
+            }
+        )
+
+    payload = {
+        "scope": "policy_validation_vs_train_plus_calibration_monitoring_reference",
+        "reference_partition": ref_stats.get("reference_partition"),
+        "batch_size": batch_size,
+        "batches": batch_summaries,
+        "auto_retrain_policy": AUTO_RETRAIN_POLICY,
+        "formulas": DRIFT_FORMULAS,
+    }
+    if output_path is not None:
+        write_json_lf(output_path, payload)
+    return payload
 
 
 def replay_natural_drift(

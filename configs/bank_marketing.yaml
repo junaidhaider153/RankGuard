@@ -160,6 +160,8 @@ monitoring:
   replay_batch_size: 1000
   psi_num_bins: 10
   smoothing_epsilon: 1.0e-6
+  reference_window: "train_plus_calibration"
+  alert_log_path: "reports/monitoring_alerts.jsonl"
   natural_drift_replay_blocks: ["calibration", "policy_validation"]   # development data that genuinely drifts from the training reference
   alerts:
     missing_unknown_delta_pp: 5.0
@@ -167,6 +169,8 @@ monitoring:
     missing_unknown_min_valid_rows: 500
     psi_threshold: 0.20
     psi_consecutive_batches: 2
+    near_constant_share_threshold: 0.90
+    near_constant_jsd_threshold: 0.05
     labeled_relative_drop_pct: 20.0
     labeled_min_positives: 200
 

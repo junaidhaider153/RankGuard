@@ -320,6 +320,8 @@ class AlertsConfig(StrictBaseModel):
     missing_unknown_min_valid_rows: int = Field(gt=0)
     psi_threshold: float = Field(gt=0)
     psi_consecutive_batches: int = Field(gt=0)
+    near_constant_share_threshold: float = Field(default=0.90, gt=0.5, le=1.0)
+    near_constant_jsd_threshold: float = Field(default=0.05, gt=0.0)
     labeled_relative_drop_pct: float = Field(gt=0)
     labeled_min_positives: int = Field(gt=0)
 
@@ -330,6 +332,8 @@ class MonitoringConfig(StrictBaseModel):
     replay_batch_size: int = Field(gt=0)
     psi_num_bins: int = Field(gt=1)
     smoothing_epsilon: float = Field(gt=0)
+    reference_window: str = "train_plus_calibration"
+    alert_log_path: str = "reports/monitoring_alerts.jsonl"
     natural_drift_replay_blocks: list[str]
     alerts: AlertsConfig
 

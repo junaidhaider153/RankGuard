@@ -1,0 +1,172 @@
+{
+  "scope": "monitoring_only_not_for_training",
+  "reference_partition": "train_plus_calibration_[0,28831)",
+  "policy_note": "Used solely as drift-monitoring baseline. Base classifier fits on train [0,24712) and calibrator fits on calibration [24712,28831).",
+  "rows": 28831,
+  "prevalence": 0.055704,
+  "psi_num_bins": 10,
+  "smoothing_epsilon": 1e-06,
+  "numeric_quantiles": {
+    "age": {
+      "bin_edges": [
+        18.0,
+        29.0,
+        31.0,
+        34.0,
+        36.0,
+        39.0,
+        42.0,
+        45.0,
+        49.0,
+        54.0,
+        95.0
+      ],
+      "ref_probs": [
+        0.078769,
+        0.075717,
+        0.136103,
+        0.082342,
+        0.114391,
+        0.101141,
+        0.085047,
+        0.109396,
+        0.10898,
+        0.108113
+      ],
+      "is_near_constant": false,
+      "mode_value": 31.0,
+      "mode_share": 0.048559,
+      "min": 18.0,
+      "median": 39.0,
+      "p95": 57.0,
+      "max": 95.0
+    },
+    "previous": {
+      "bin_edges": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        3.0
+      ],
+      "ref_probs": null,
+      "is_near_constant": true,
+      "mode_value": 0.0,
+      "mode_share": 0.965246,
+      "min": 0.0,
+      "median": 0.0,
+      "p95": 0.0,
+      "max": 3.0
+    },
+    "pdays": {
+      "bin_edges": [
+        0.0,
+        999.0,
+        999.0,
+        999.0,
+        999.0,
+        999.0,
+        999.0,
+        999.0,
+        999.0,
+        999.0,
+        999.0
+      ],
+      "ref_probs": null,
+      "is_near_constant": true,
+      "mode_value": 999.0,
+      "mode_share": 0.998162,
+      "min": 0.0,
+      "median": 999.0,
+      "p95": 999.0,
+      "max": 999.0
+    }
+  },
+  "categorical_distributions": {
+    "job": {
+      "distribution": {
+        "admin.": 0.246505,
+        "blue-collar": 0.232562,
+        "technician": 0.175297,
+        "services": 0.098019,
+        "management": 0.0727,
+        "entrepreneur": 0.038327,
+        "self-employed": 0.036176,
+        "retired": 0.030488,
+        "housemaid": 0.029066,
+        "unemployed": 0.024002,
+        "unknown": 0.008637,
+        "student": 0.00822
+      },
+      "unknown_rate": 0.008637,
+      "null_rate": 0.0
+    },
+    "marital": {
+      "distribution": {
+        "married": 0.631404,
+        "single": 0.249835,
+        "divorced": 0.117061,
+        "unknown": 0.0017
+      },
+      "unknown_rate": 0.0017,
+      "null_rate": 0.0
+    },
+    "education": {
+      "distribution": {
+        "university.degree": 0.289445,
+        "high.school": 0.22403,
+        "basic.9y": 0.150151,
+        "professional.course": 0.131629,
+        "basic.4y": 0.105824,
+        "basic.6y": 0.057403,
+        "unknown": 0.041032,
+        "illiterate": 0.000486
+      },
+      "unknown_rate": 0.041032,
+      "null_rate": 0.0
+    },
+    "default": {
+      "distribution": {
+        "no": 0.746627,
+        "unknown": 0.253269,
+        "yes": 0.000104
+      },
+      "unknown_rate": 0.253269,
+      "null_rate": 0.0
+    },
+    "housing": {
+      "distribution": {
+        "yes": 0.508099,
+        "no": 0.46783,
+        "unknown": 0.024071
+      },
+      "unknown_rate": 0.024071,
+      "null_rate": 0.0
+    },
+    "loan": {
+      "distribution": {
+        "no": 0.824599,
+        "yes": 0.15133,
+        "unknown": 0.024071
+      },
+      "unknown_rate": 0.024071,
+      "null_rate": 0.0
+    },
+    "poutcome": {
+      "distribution": {
+        "nonexistent": 0.965246,
+        "failure": 0.03302,
+        "success": 0.001734
+      },
+      "unknown_rate": 0.0,
+      "null_rate": 0.0
+    }
+  },
+  "baseline_performance": {}
+}

@@ -1,0 +1,239 @@
+{
+  "scope": "policy_validation_vs_train_plus_calibration_monitoring_reference",
+  "reference_partition": "train_plus_calibration_[0,28831)",
+  "batch_size": 1000,
+  "batches": [
+    {
+      "batch_id": "pol_val_mon_b1",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.086046
+      },
+      "near_constant_numeric_drift": {
+        "previous": {
+          "mode_value": 0.0,
+          "ref_mode_share": 0.965246,
+          "actual_mode_share": 0.713,
+          "mode_delta_pp": -25.225,
+          "tvd": 0.252245,
+          "jsd": 0.06595
+        },
+        "pdays": {
+          "mode_value": 999.0,
+          "ref_mode_share": 0.998162,
+          "actual_mode_share": 0.989,
+          "mode_delta_pp": -0.916,
+          "tvd": 0.009162,
+          "jsd": 0.001823
+        }
+      },
+      "jsd": {
+        "job": 0.014697,
+        "marital": 0.000557,
+        "education": 0.003831,
+        "default": 0.003042,
+        "housing": 0.001271,
+        "loan": 0.000297,
+        "poutcome": 0.065975
+      },
+      "alerts": [],
+      "auto_retrain_policy": "disabled_by_design"
+    },
+    {
+      "batch_id": "pol_val_mon_b2",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.066045
+      },
+      "near_constant_numeric_drift": {
+        "previous": {
+          "mode_value": 0.0,
+          "ref_mode_share": 0.965246,
+          "actual_mode_share": 0.755,
+          "mode_delta_pp": -21.025,
+          "tvd": 0.210245,
+          "jsd": 0.050903
+        },
+        "pdays": {
+          "mode_value": 999.0,
+          "ref_mode_share": 0.998162,
+          "actual_mode_share": 0.929,
+          "mode_delta_pp": -6.916,
+          "tvd": 0.069162,
+          "jsd": 0.021574
+        }
+      },
+      "jsd": {
+        "job": 0.017562,
+        "marital": 0.003605,
+        "education": 0.002383,
+        "default": 0.022845,
+        "housing": 0.004331,
+        "loan": 0.000314,
+        "poutcome": 0.053725
+      },
+      "alerts": [
+        {
+          "severity": "INFO",
+          "owner": "ml_oncall",
+          "rule": "near_constant_consecutive_batches",
+          "columns": [
+            "previous"
+          ],
+          "message": "Binary regime JSD > 0.05 on near-constant numeric column(s) ['previous']; auto_retrain_policy=disabled_by_design."
+        }
+      ],
+      "auto_retrain_policy": "disabled_by_design"
+    },
+    {
+      "batch_id": "pol_val_mon_b3",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.139177
+      },
+      "near_constant_numeric_drift": {
+        "previous": {
+          "mode_value": 0.0,
+          "ref_mode_share": 0.965246,
+          "actual_mode_share": 0.653,
+          "mode_delta_pp": -31.225,
+          "tvd": 0.312245,
+          "jsd": 0.089258
+        },
+        "pdays": {
+          "mode_value": 999.0,
+          "ref_mode_share": 0.998162,
+          "actual_mode_share": 0.982,
+          "mode_delta_pp": -1.616,
+          "tvd": 0.016162,
+          "jsd": 0.003846
+        }
+      },
+      "jsd": {
+        "job": 0.025831,
+        "marital": 0.000648,
+        "education": 0.014028,
+        "default": 0.001416,
+        "housing": 0.002056,
+        "loan": 0.000232,
+        "poutcome": 0.089257
+      },
+      "alerts": [
+        {
+          "severity": "INFO",
+          "owner": "ml_oncall",
+          "rule": "near_constant_consecutive_batches",
+          "columns": [
+            "previous"
+          ],
+          "message": "Binary regime JSD > 0.05 on near-constant numeric column(s) ['previous']; auto_retrain_policy=disabled_by_design."
+        }
+      ],
+      "auto_retrain_policy": "disabled_by_design"
+    },
+    {
+      "batch_id": "pol_val_mon_b4",
+      "rows": 1000,
+      "valid_rows": 1000,
+      "psi": {
+        "age": 0.162017
+      },
+      "near_constant_numeric_drift": {
+        "previous": {
+          "mode_value": 0.0,
+          "ref_mode_share": 0.965246,
+          "actual_mode_share": 0.646,
+          "mode_delta_pp": -31.925,
+          "tvd": 0.319245,
+          "jsd": 0.092114
+        },
+        "pdays": {
+          "mode_value": 999.0,
+          "ref_mode_share": 0.998162,
+          "actual_mode_share": 0.98,
+          "mode_delta_pp": -1.816,
+          "tvd": 0.018162,
+          "jsd": 0.004456
+        }
+      },
+      "jsd": {
+        "job": 0.028094,
+        "marital": 0.00385,
+        "education": 0.012423,
+        "default": 0.002848,
+        "housing": 0.000179,
+        "loan": 6e-05,
+        "poutcome": 0.092116
+      },
+      "alerts": [
+        {
+          "severity": "INFO",
+          "owner": "ml_oncall",
+          "rule": "near_constant_consecutive_batches",
+          "columns": [
+            "previous"
+          ],
+          "message": "Binary regime JSD > 0.05 on near-constant numeric column(s) ['previous']; auto_retrain_policy=disabled_by_design."
+        }
+      ],
+      "auto_retrain_policy": "disabled_by_design"
+    },
+    {
+      "batch_id": "pol_val_mon_b5",
+      "rows": 119,
+      "valid_rows": 119,
+      "psi": {
+        "age": 0.201951
+      },
+      "near_constant_numeric_drift": {
+        "previous": {
+          "mode_value": 0.0,
+          "ref_mode_share": 0.965246,
+          "actual_mode_share": 0.663866,
+          "mode_delta_pp": -30.138,
+          "tvd": 0.301379,
+          "jsd": 0.08488
+        },
+        "pdays": {
+          "mode_value": 999.0,
+          "ref_mode_share": 0.998162,
+          "actual_mode_share": 0.991597,
+          "mode_delta_pp": -0.657,
+          "tvd": 0.006565,
+          "jsd": 0.001145
+        }
+      },
+      "jsd": {
+        "job": 0.030304,
+        "marital": 0.001766,
+        "education": 0.049524,
+        "default": 0.000192,
+        "housing": 0.010856,
+        "loan": 0.006335,
+        "poutcome": 0.085032
+      },
+      "alerts": [
+        {
+          "severity": "INFO",
+          "owner": "ml_oncall",
+          "rule": "near_constant_consecutive_batches",
+          "columns": [
+            "previous"
+          ],
+          "message": "Binary regime JSD > 0.05 on near-constant numeric column(s) ['previous']; auto_retrain_policy=disabled_by_design."
+        }
+      ],
+      "auto_retrain_policy": "disabled_by_design"
+    }
+  ],
+  "auto_retrain_policy": "disabled_by_design",
+  "formulas": {
+    "PSI": "sum((actual_i - expected_i) * ln(actual_i / expected_i)) with Laplace eps=1e-6",
+    "TVD": "0.5 * sum(|p_i - q_i|) over reference + unknown + __unseen__ buckets (eps=1e-6)",
+    "JSD": "0.5 * KL(P || M) + 0.5 * KL(Q || M), M = 0.5 * (P + Q) (eps=1e-6)",
+    "NEAR_CONSTANT_NUMERIC": "Binary mode-vs-other JSD/TVD when reference mode share >= 0.90"
+  }
+}

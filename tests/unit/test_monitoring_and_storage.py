@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+import pytest
 
-from rankguard.config import load_bank_marketing_config
+from rankguard.config import get_repo_root, load_bank_marketing_config, load_configs
+from rankguard.data import load_dev_data
 from rankguard.monitor import (
+    build_monitoring_reference_stats,
     compute_categorical_drift,
     compute_psi,
     evaluate_delayed_outcomes,
     monitor_batch,
+    replay_policy_validation_against_monitoring_ref,
+    route_monitoring_alerts,
 )
-from rankguard.predict import MockBundle
+from rankguard.predict import BundleManager, MockBundle
 from rankguard.storage.local_sqlite import LocalSQLiteStore
 from rankguard.validation import validate_inference_records
 
@@ -150,7 +158,7 @@ def test_consecutive_batch_alerts_and_delayed_positives_gate(tmp_path) -> None:
         recs[i]["job"] = "unknown"
 
     r1 = monitor_batch(recs, mock, cfg, batch_id="b1", store=store)
-    assert r1["auto_retrain_triggered"] is False
+    assert r1["auto_retrain_policy"] == "disabled_by_design"
     # First batch should not fire consecutive-batch alerts yet
     rules1 = {a["rule"] for a in r1["alerts"]}
     assert "psi_consecutive_batches" not in rules1
@@ -159,7 +167,7 @@ def test_consecutive_batch_alerts_and_delayed_positives_gate(tmp_path) -> None:
     rules2 = {a["rule"] for a in r2["alerts"]}
     assert "psi_consecutive_batches" in rules2
     assert "missing_unknown_consecutive_batches" in rules2
-    assert r2["auto_retrain_triggered"] is False
+    assert r2["auto_retrain_policy"] == "disabled_by_design"
 
     # Check delayed outcome < 200 positives vs >= 200 positives gate
     # Add 50 positives first
@@ -203,7 +211,62 @@ def test_consecutive_batch_alerts_and_delayed_positives_gate(tmp_path) -> None:
     assert l3_big["sufficient_positives"] is True
     assert l3_big["positives"] == 205
     assert l3_big["average_precision"] is not None
-    assert l3_big["auto_retrain_triggered"] is False
+    assert l3_big["auto_retrain_policy"] == "disabled_by_design"
+
+
+@pytest.mark.needs_data
+def test_near_constant_numeric_binary_drift_monitoring_ref_and_alert_sink(tmp_path: Path) -> None:
+    """S-10: train+calibration ref + binary near-constant drift + JSONL alert sink."""
+    cfg, pol_cfg = load_configs()
+    dev_df = load_dev_data(cfg)
+    mon_ref = build_monitoring_reference_stats(
+        dev_df, cfg, output_path=tmp_path / "monitoring_ref.json"
+    )
+    assert mon_ref["scope"] == "monitoring_only_not_for_training"
+    assert mon_ref["reference_partition"] == "train_plus_calibration_[0,28831)"
+    assert mon_ref["numeric_quantiles"]["previous"]["is_near_constant"] is True
+    assert mon_ref["numeric_quantiles"]["pdays"]["is_near_constant"] is True
+    assert mon_ref["numeric_quantiles"]["age"]["is_near_constant"] is False
+
+    mgr = BundleManager(
+        bundles_root=get_repo_root() / "artifacts", bank_cfg=cfg, policy_cfg=pol_cfg
+    )
+    assert mgr.load("v1.0.1")
+
+    sink = tmp_path / "alerts.jsonl"
+    replay = replay_policy_validation_against_monitoring_ref(
+        dev_df,
+        mgr,
+        cfg,
+        monitoring_ref=mon_ref,
+        output_path=tmp_path / "pol_val_mon.json",
+        alert_sink_path=sink,
+    )
+    assert replay["auto_retrain_policy"] == "disabled_by_design"
+    # Continuous PSI map excludes near-constant previous/pdays
+    b0 = replay["batches"][0]
+    assert "age" in b0["psi"]
+    assert "previous" not in b0["psi"] and "pdays" not in b0["psi"]
+    assert "previous" in b0["near_constant_numeric_drift"]
+    assert "pdays" in b0["near_constant_numeric_drift"]
+    # Any fired alert uses only documented rules (e.g., near_constant_consecutive_batches / psi)
+    all_rules = {a["rule"] for b in replay["batches"] for a in b["alerts"]}
+    assert all_rules <= {
+        "near_constant_consecutive_batches",
+        "psi_consecutive_batches",
+        "missing_unknown_consecutive_batches",
+    }
+
+    # Explicit alert routing test writes structured JSONL with owner metadata
+    routed = route_monitoring_alerts(
+        [{"severity": "INVESTIGATE", "rule": "psi_consecutive_batches", "message": "test psi"}],
+        batch_id="b_route",
+        model_version="v1.0.1",
+        alert_sink_path=sink,
+    )
+    assert routed == 1
+    lines = [json.loads(line) for line in sink.read_text(encoding="utf-8").strip().splitlines()]
+    assert any(ev["batch_id"] == "b_route" and ev["owner"] == "ml_oncall" for ev in lines)
 
 
 def test_validate_inference_records_error_codes() -> None:
