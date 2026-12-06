@@ -12,12 +12,14 @@ from rankguard.config import get_git_commit_short, get_repo_root, write_json_lf
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.req("NFR-004")
 def test_package_imports() -> None:
     import rankguard
 
     assert rankguard.__version__ == "1.0.0"
 
 
+@pytest.mark.req("NFR-008")
 def test_repo_consistency_checker_passes() -> None:
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "check_consistency.py")],
@@ -43,6 +45,7 @@ def test_git_commit_provenance_strict_and_fallback(
     assert len(real_sha) >= 7 and real_sha != "uninitialized"
 
 
+@pytest.mark.req("GOV-001")
 def test_write_json_lf_and_gitattributes_and_frozen_checksums(tmp_path: Path) -> None:
     out_p = write_json_lf(tmp_path / "sample.json", {"a": 1, "b": "two"})
     raw = out_p.read_bytes()
@@ -63,3 +66,105 @@ def test_write_json_lf_and_gitattributes_and_frozen_checksums(tmp_path: Path) ->
         if fpath.is_file():
             actual = hashlib.sha256(fpath.read_bytes()).hexdigest()
             assert actual == expected_sha, f"Hash mismatch on {fname}"
+
+
+@pytest.mark.req(
+    "DATA-004",
+    "FEAT-001",
+    "FEAT-002",
+    "FEAT-007",
+    "SHIFT-001",
+    "MODEL-001",
+    "MODEL-004",
+    "CAL-003",
+    "CAL-004",
+    "POL-005",
+    "POL-006",
+    "POL-007",
+    "SVC-010",
+    "GOV-001",
+)
+def test_committed_deliverables_and_reports_satisfy_srs_contracts() -> None:
+    """S-14: Inspect committed Phase 1-7 manifests, reports, queues, and benchmarks."""
+    import csv
+    import json
+    import re
+
+    # DATA-004: data_manifest.json completeness
+    dm = json.loads(
+        (ROOT / "data" / "manifests" / "data_manifest.json").read_text(encoding="utf-8")
+    )
+    for k in (
+        "source_url",
+        "downloaded_utc",
+        "member",
+        "byte_size",
+        "sha256",
+        "rows",
+        "raw_columns",
+    ):
+        assert k in dm
+    assert dm["rows"] == 41188 and dm["raw_columns"] == 21
+
+    # FEAT-001 / FEAT-002: data_quality_report, >= 8 charts, >= 5 hypotheses in decision_log
+    dq = json.loads((ROOT / "reports" / "data_quality_report.json").read_text(encoding="utf-8"))
+    assert dq["rows"] == 24712 and "null_counts" in dq
+    captions = json.loads(
+        (ROOT / "reports" / "figures" / "captions.json").read_text(encoding="utf-8")
+    )
+    assert len(captions) >= 8
+    dl_text = (ROOT / "docs" / "decision_log.md").read_text(encoding="utf-8")
+    assert len(re.findall(r"^### H\d+\b", dl_text, re.M)) >= 5
+    assert len(re.findall(r"^## ADR-\d+", dl_text, re.M)) >= 12
+
+    # FEAT-007 & MODEL-001 & MODEL-004: experiments.csv + phase3_baseline_report
+    with (ROOT / "reports" / "experiments.csv").open("r", encoding="utf-8", newline="") as handle:
+        exp_rows = list(csv.DictReader(handle))
+    algos = {r["algorithm"] for r in exp_rows}
+    assert {
+        "DummyClassifier",
+        "LogisticRegression",
+        "DecisionTreeClassifier",
+        "RandomForestClassifier",
+        "HistGradientBoostingClassifier",
+        "KNeighborsClassifier",
+    } <= algos
+    p3 = json.loads((ROOT / "reports" / "phase3_baseline_report.json").read_text(encoding="utf-8"))
+    assert "curves" in p3 and "baseline_comparison_table" in p3
+
+    # SHIFT-001: per-window and per-block summaries
+    sa = json.loads((ROOT / "reports" / "shift_audit.json").read_text(encoding="utf-8"))
+    assert len(sa["train_windows"]) >= 1 and len(sa["blocks"]) >= 3
+
+    # CAL-003 / CAL-004 / POL-005 / POL-006 / POL-007: Phase 4 calibration, policy & queue CSV
+    p4 = json.loads(
+        (ROOT / "reports" / "phase4_calibration_policy_report.json").read_text(encoding="utf-8")
+    )
+    assert "block_summary" in p4["calibration"] and "prior_shift_note" in p4["calibration"]
+    pol = p4["policy"]
+    assert len(pol["sensitivity_grid"]) == 9 and "random_20pct" in pol["baselines"]
+    assert pol["binding_constraint"] in {"capacity", "expected_value", "tied"}
+    with (ROOT / "predictions" / "policy_val_ranked_queue.csv").open(
+        "r", encoding="utf-8", newline=""
+    ) as handle:
+        q_reader = csv.DictReader(handle)
+        q_cols = set(q_reader.fieldnames or [])
+    assert {
+        "record_id",
+        "probability",
+        "rank",
+        "selected",
+        "threshold_positive",
+        "policy_version",
+        "predicted_duration",
+    } <= q_cols
+
+    # SVC-010: latency benchmarks for 1, 100, 1000
+    lat = json.loads((ROOT / "reports" / "latency_benchmarks.json").read_text(encoding="utf-8"))
+    assert {"1", "100", "1000"} <= set(lat["benchmarks"].keys())
+
+    # GOV-001: v1.0.0 & v1.0.1 freeze manifests
+    fm = json.loads(
+        (ROOT / "artifacts" / "v1.0.1" / "freeze_manifest.json").read_text(encoding="utf-8")
+    )
+    assert "data_sha256" in fm and "split_sha256" in fm and "release_gates_sha256" in fm

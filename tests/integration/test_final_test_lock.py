@@ -13,6 +13,7 @@ from rankguard.data import load_final_test, load_partition
 from rankguard.validation import FinalTestLockError, assert_no_final_test_rows
 
 
+@pytest.mark.req("SPLIT-003")
 def test_load_final_test_raises_before_freeze(tmp_path: Path) -> None:
     cfg = load_bank_marketing_config()
     missing_freeze = tmp_path / "freeze_manifest.json"
@@ -35,6 +36,7 @@ def test_load_final_test_raises_before_freeze(tmp_path: Path) -> None:
         )
 
 
+@pytest.mark.req("SPLIT-003")
 def test_load_final_test_rejects_incomplete_freeze_manifest(tmp_path: Path) -> None:
     cfg = load_bank_marketing_config()
     bad_freeze = tmp_path / "freeze_manifest.json"
@@ -49,6 +51,7 @@ def test_load_final_test_rejects_incomplete_freeze_manifest(tmp_path: Path) -> N
         )
 
 
+@pytest.mark.req("DATA-006", "SPLIT-003")
 def test_load_partition_refuses_final_test() -> None:
     cfg = load_bank_marketing_config()
     with pytest.raises(FinalTestLockError):
@@ -62,6 +65,7 @@ def test_assert_no_final_test_rows_rejects_boundary_id() -> None:
         assert_no_final_test_rows(leaky_df, cfg)
 
 
+@pytest.mark.req("DATA-006", "SPLIT-003")
 def test_repo_default_final_test_is_locked() -> None:
     root = get_repo_root()
     cfg = load_bank_marketing_config()
@@ -69,6 +73,7 @@ def test_repo_default_final_test_is_locked() -> None:
         load_final_test(cfg, freeze_manifest_path=root / "artifacts/v1.0.0/freeze_manifest.json")
 
 
+@pytest.mark.req("GOV-002")
 def test_load_final_test_single_touch_survives_deleted_access_log(tmp_path: Path) -> None:
     cfg = load_bank_marketing_config()
     start, end = cfg.splits.partitions.final_test

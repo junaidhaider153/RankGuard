@@ -41,6 +41,7 @@ def _synthetic_block(n: int, *, month: str, contact: str, seed: int) -> pd.DataF
     )
 
 
+@pytest.mark.req("SHIFT-003")
 def test_shift_refuses_final_test_rows() -> None:
     cfg = load_bank_marketing_config()
     leaky_df = _synthetic_block(10, month="may", contact="telephone", seed=1)
@@ -60,6 +61,7 @@ def test_shift_refuses_final_test_rows() -> None:
         adversarial_auc(leaky_df, leaky_df.iloc[:5], cfg)
 
 
+@pytest.mark.req("SHIFT-002")
 def test_adversarial_auc_shifted_vs_control() -> None:
     cfg = load_bank_marketing_config()
     a = _synthetic_block(120, month="may", contact="telephone", seed=10)

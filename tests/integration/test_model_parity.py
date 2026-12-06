@@ -34,6 +34,7 @@ def _dev_records(n: int = 25) -> list[dict]:
     return out
 
 
+@pytest.mark.req("FEAT-005", "SVC-008")
 @pytest.mark.needs_data
 def test_bundle_direct_vs_service_and_reordered_columns_parity(tmp_path) -> None:
     cfg, pol_cfg = load_configs()

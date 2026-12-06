@@ -50,4 +50,5 @@ markers = [
   "slow: full-data training/CV tests (excluded from the default fast run)",
   "needs_data: requires data/raw/bank-additional-full.csv (skipped when absent)",
   "final_test: touches the sealed final-test block (must never run before freeze)",
+  "req(ids): link test to one or more SRS requirement IDs (S-14)",
 ]

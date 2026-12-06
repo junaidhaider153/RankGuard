@@ -36,6 +36,7 @@ from rankguard.validation import (
 )
 
 
+@pytest.mark.req("NFR-002")
 def test_load_configs_valid() -> None:
     bank_cfg, policy_cfg = load_configs()
     assert bank_cfg.dataset.expected_rows == 41188
@@ -76,6 +77,7 @@ def test_config_rejects_non_contiguous_partitions(tmp_path: Path) -> None:
         load_bank_marketing_config(bad_bank)
 
 
+@pytest.mark.req("DATA-002", "DATA-003")
 def test_wrong_hash_rejected(tmp_path: Path) -> None:
     cfg = load_bank_marketing_config()
     bad_csv = tmp_path / "fake.csv"
@@ -98,6 +100,7 @@ def test_wrong_hash_rejected(tmp_path: Path) -> None:
         verify_and_load_raw_csv(bad_csv, cfg)
 
 
+@pytest.mark.req("DATA-002", "DATA-003")
 def test_wrong_sha256_on_same_byte_size_rejected(tmp_path: Path) -> None:
     cfg = load_bank_marketing_config()
     bad_csv = tmp_path / "tampered.csv"
@@ -107,6 +110,7 @@ def test_wrong_sha256_on_same_byte_size_rejected(tmp_path: Path) -> None:
         verify_and_load_raw_csv(bad_csv, cfg)
 
 
+@pytest.mark.req("DATA-001")
 def test_extract_member_from_nested_zip() -> None:
     inner_buf = io.BytesIO()
     with zipfile.ZipFile(inner_buf, "w") as izf:
@@ -123,6 +127,7 @@ def test_extract_member_from_nested_zip() -> None:
     assert extracted == b"age;y\n30;no\n"
 
 
+@pytest.mark.req("DATA-001")
 def test_download_failure_retries_and_gives_readable_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -145,6 +150,7 @@ def test_download_failure_retries_and_gives_readable_error(
     assert sleep_calls == [0.5, 1.0]
 
 
+@pytest.mark.req("FEAT-006")
 def test_forbidden_columns_rejected() -> None:
     cfg = load_bank_marketing_config()
     set_a_cols = get_set_a_columns(cfg, variant="A_no_regime")
@@ -190,6 +196,7 @@ def test_real_csv_provenance_and_manifest() -> None:
         assert "no_count" not in manifest
 
 
+@pytest.mark.req("DATA-002")
 def test_cli_acquire_invalid_csv_exits_nonzero(tmp_path: Path) -> None:
     runner = CliRunner()
     bad_csv = tmp_path / "missing.csv"
@@ -198,6 +205,7 @@ def test_cli_acquire_invalid_csv_exits_nonzero(tmp_path: Path) -> None:
     assert "ERROR:" in result.output
 
 
+@pytest.mark.req("GOV-005")
 def test_cli_handover_builds_archive() -> None:
     runner = CliRunner()
     result = runner.invoke(app, ["handover"])
@@ -206,6 +214,7 @@ def test_cli_handover_builds_archive() -> None:
     assert (get_repo_root() / "handover" / "rankguard-handover.zip").is_file()
 
 
+@pytest.mark.req("DATA-006", "SPLIT-003")
 def test_acquire_refuses_after_freeze(tmp_path: Path) -> None:
     cfg = load_bank_marketing_config()
     freeze_dir = tmp_path / "artifacts" / "v1.0.0"

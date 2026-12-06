@@ -46,6 +46,7 @@ def _make_synthetic_set_a_df(
     )
 
 
+@pytest.mark.req("FEAT-003")
 def test_pdays_sentinel_decomposition() -> None:
     df = pd.DataFrame({"age": [30, 45], "pdays": [999, 7], "previous": [0, 1]})
     out = PdaysSentinelTransformer().fit_transform(df)
@@ -55,6 +56,7 @@ def test_pdays_sentinel_decomposition() -> None:
     assert out["pdays_clean"].iloc[1] == pytest.approx(7.0)
 
 
+@pytest.mark.req("FEAT-004")
 def test_fold1_all_sentinel_column_synthetic() -> None:
     cfg = load_bank_marketing_config()
     X = _make_synthetic_set_a_df(n=120, all_sentinel=True)
@@ -74,6 +76,7 @@ def test_fold1_all_sentinel_column_synthetic() -> None:
     assert np.all(np.isfinite(p_hgb))
 
 
+@pytest.mark.req("FEAT-004")
 @pytest.mark.needs_data
 def test_fold1_all_sentinel_column_real_train_slice() -> None:
     root = get_repo_root()
@@ -99,6 +102,7 @@ def test_fold1_all_sentinel_column_real_train_slice() -> None:
     assert np.all(np.isfinite(hgb_pipe.predict_proba(X1.iloc[:5])[:, 1]))
 
 
+@pytest.mark.req("FEAT-008")
 def test_cross_field_warnings_never_delete_rows() -> None:
     df = pd.DataFrame(
         {
@@ -118,6 +122,7 @@ def test_cross_field_warnings_never_delete_rows() -> None:
     assert len(res["row_warnings"]) == 5
 
 
+@pytest.mark.req("FEAT-009")
 def test_unseen_category_warnings_and_clean_scoring() -> None:
     cfg = load_bank_marketing_config()
     X_tr = _make_synthetic_set_a_df(n=100, all_sentinel=False)
@@ -169,6 +174,7 @@ def test_rare_category_grouper_fold_isolated() -> None:
     assert out["marital"].tolist() == ["married", "__rare__", "unknown", "__rare__"]
 
 
+@pytest.mark.req("FEAT-005", "SVC-008")
 def test_batch_vs_single_row_and_column_order_parity() -> None:
     cfg = load_bank_marketing_config()
     X_tr = _make_synthetic_set_a_df(n=120, all_sentinel=False)
@@ -223,6 +229,7 @@ def test_age_above_training_max_raw_vs_clipped() -> None:
     )
 
 
+@pytest.mark.req("FEAT-006", "FEAT-010")
 def test_production_excludes_forbidden_columns_and_leakage_demo_stamped() -> None:
     cfg = load_bank_marketing_config()
     X = _make_synthetic_set_a_df(n=40, all_sentinel=False)
@@ -243,6 +250,7 @@ def test_production_excludes_forbidden_columns_and_leakage_demo_stamped() -> Non
     assert LEAKAGE_STAMP == "LEAKAGE DEMO - DO NOT DEPLOY"
 
 
+@pytest.mark.req("FEAT-007")
 def test_regime_variants_from_config() -> None:
     cfg = load_bank_marketing_config()
     a_full = resolve_feature_columns(cfg, variant="A_full")

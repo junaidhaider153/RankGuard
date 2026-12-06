@@ -1,0 +1,25 @@
+{
+  "schema_version": "srs_waivers_v1",
+  "waivers": {
+    "EXP-001": {
+      "status": "waived",
+      "reason": "Optional post-freeze exploratory retraining-cadence study (priority X), deferred until after sealed holdout release decision."
+    },
+    "NFR-003": {
+      "status": "waived",
+      "reason": "External Google Colab CPU reproduction demo (verification method D) cannot run inside local/CI pytest; captured separately in Colab CPU log (S-12)."
+    },
+    "NFR-007": {
+      "status": "waived",
+      "reason": "Independent trainee README reproduction (verification method D) is a human walkthrough check verified in S-12 handover readiness."
+    },
+    "UI-001": {
+      "status": "waived",
+      "reason": "Optional Phase 8 read-only Next.js showcase UI (priority X) deferred strictly per ADR-013 and AGENTS.md section 4."
+    },
+    "UI-002": {
+      "status": "waived",
+      "reason": "Optional Phase 8 Supabase persistence UI adapter (priority X) deferred strictly per ADR-013 and AGENTS.md section 4."
+    }
+  }
+}

@@ -98,6 +98,7 @@ def _mock_final_metrics(
     }
 
 
+@pytest.mark.req("GOV-001", "GOV-004")
 def test_release_and_final_eval_refuse_before_freeze(tmp_path: Path) -> None:
     missing_freeze = tmp_path / "freeze_manifest.json"
     with pytest.raises(FinalTestLockError):
@@ -115,6 +116,7 @@ def test_release_and_final_eval_refuse_before_freeze(tmp_path: Path) -> None:
         )
 
 
+@pytest.mark.req("GOV-004")
 def test_release_gate_decision_branches_and_tamper_detection() -> None:
     fm = _mock_freeze_manifest()
 
@@ -148,6 +150,7 @@ def test_release_gate_decision_branches_and_tamper_detection() -> None:
         evaluate_release_gates_from_dicts(_mock_final_metrics(), tampered)
 
 
+@pytest.mark.req("GOV-003")
 def test_slice_weak_evidence_flags_and_moving_block_bootstrap() -> None:
     rng = np.random.default_rng(7)
     n = 600
@@ -184,6 +187,7 @@ def test_slice_weak_evidence_flags_and_moving_block_bootstrap() -> None:
     assert boot["lift_at_20pct"]["valid_draws"] == 30
 
 
+@pytest.mark.req("GOV-003")
 @pytest.mark.needs_data
 def test_dev_error_analysis_on_policy_validation(tmp_path: Path) -> None:
     cfg, pol_cfg = load_configs()
@@ -203,6 +207,7 @@ def test_dev_error_analysis_on_policy_validation(tmp_path: Path) -> None:
     assert res["proxy_review"]["reviewed_attributes"] == ["age", "marital"]
 
 
+@pytest.mark.req("GOV-004")
 def test_release_gate_all_truth_table_combinations() -> None:
     fm = _mock_freeze_manifest()
 
@@ -237,6 +242,7 @@ def test_release_gate_all_truth_table_combinations() -> None:
     assert evaluate_release_gates_from_dicts(sc_bad, fm)["decision"] == "NO-GO"
 
 
+@pytest.mark.req("GOV-003")
 @pytest.mark.needs_data
 def test_rehearsal_on_policy_validation_and_rejected_row_hard_stop(tmp_path: Path) -> None:
     cfg, pol_cfg = load_configs()
@@ -274,6 +280,7 @@ def test_rehearsal_on_policy_validation_and_rejected_row_hard_stop(tmp_path: Pat
     assert not acc_log.exists()
 
 
+@pytest.mark.req("GOV-002")
 @pytest.mark.needs_data
 def test_two_phase_access_log_recovery_and_completed_lock(tmp_path: Path) -> None:
     import shutil

@@ -38,6 +38,7 @@ def _sample_records(n: int = 20) -> list[dict]:
     return out
 
 
+@pytest.mark.req("SVC-001", "SVC-002", "SVC-003", "SVC-004", "SVC-005", "SVC-006")
 @pytest.mark.needs_data
 def test_api_health_predict_batch_contracts_and_small_batch(tmp_path) -> None:
     cfg, pol_cfg = load_configs()
@@ -115,6 +116,7 @@ def test_api_health_predict_batch_contracts_and_small_batch(tmp_path) -> None:
     )
 
 
+@pytest.mark.req("SVC-001", "SVC-009", "SVC-011", "NFR-006")
 @pytest.mark.needs_data
 def test_corrupt_missing_and_runtime_mismatch_return_503(tmp_path) -> None:
     src_dir = get_repo_root() / "artifacts" / "v1.0.0"
@@ -152,6 +154,7 @@ def test_corrupt_missing_and_runtime_mismatch_return_503(tmp_path) -> None:
     assert TestClient(create_app(manager=m3)).get("/health").status_code == 503
 
 
+@pytest.mark.req("SVC-007", "OPS-007")
 @pytest.mark.needs_data
 def test_cli_score_batch_errors_and_rollback_to_prior_bundle(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -232,6 +235,7 @@ def test_cli_score_batch_errors_and_rollback_to_prior_bundle(
     assert client.get("/health").json()["model_version"] == "v1.0.0"
 
 
+@pytest.mark.req("OPS-007")
 @pytest.mark.needs_data
 def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -362,6 +366,7 @@ def test_release_binary_archive_preserves_cross_os_bundle_load(tmp_path: Path) -
     assert payload["trusted_root_verified"] is True
 
 
+@pytest.mark.req("SVC-009", "NFR-006")
 @pytest.mark.needs_data
 def test_external_trust_root_rejects_consistent_sibling_manifest_tamper(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

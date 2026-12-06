@@ -87,6 +87,7 @@ def _synthetic_train_df(n: int = 120, seed: int = 42) -> pd.DataFrame:
     )
 
 
+@pytest.mark.req("MODEL-003")
 def test_checkpoint_resume_and_hash_invalidation(tmp_path: Path) -> None:
     cfg = _small_config(tmp_path)
     df = _synthetic_train_df(120)
@@ -150,6 +151,7 @@ def test_checkpoint_resume_and_hash_invalidation(tmp_path: Path) -> None:
     assert call_count == 6
 
 
+@pytest.mark.req("MODEL-002", "MODEL-006")
 def test_failure_and_timeout_logged_to_experiments_csv(tmp_path: Path) -> None:
     cfg = _small_config(tmp_path)
     df = _synthetic_train_df(120)

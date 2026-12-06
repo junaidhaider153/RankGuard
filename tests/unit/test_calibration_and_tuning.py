@@ -69,6 +69,7 @@ def _synthetic_dev_df(n: int = 200, seed: int = 42) -> pd.DataFrame:
     )
 
 
+@pytest.mark.req("MODEL-005")
 def test_imbalance_comparison_leaves_val_prevalence_untouched(tmp_path: Path) -> None:
     cfg = _small_dev_config(tmp_path)
     df = _synthetic_dev_df(200)
@@ -89,6 +90,7 @@ def test_imbalance_comparison_leaves_val_prevalence_untouched(tmp_path: Path) ->
     assert imb_pipe.predict_proba(X_va).shape == (20, 2)
 
 
+@pytest.mark.req("MODEL-006", "MODEL-007")
 def test_bounded_tuning_budget_cap_and_seed_stability(tmp_path: Path) -> None:
     cfg = _small_dev_config(tmp_path)
     df = _synthetic_dev_df(200)
@@ -116,6 +118,7 @@ def test_bounded_tuning_budget_cap_and_seed_stability(tmp_path: Path) -> None:
     assert len(out["seed_stability"]["runs"]) == 3
 
 
+@pytest.mark.req("CAL-001", "CAL-002", "CAL-003")
 def test_frozen_estimator_calibration_does_not_refit_base_and_guards_final_test(
     tmp_path: Path,
 ) -> None:

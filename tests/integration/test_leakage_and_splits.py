@@ -22,6 +22,7 @@ from rankguard.validation import (
 )
 
 
+@pytest.mark.req("DATA-005", "SPLIT-001")
 def test_split_manifest_roundtrip_and_invariants(tmp_path: Path) -> None:
     cfg = load_bank_marketing_config()
     manifest_path = tmp_path / "split_manifest.json"
@@ -38,6 +39,7 @@ def test_split_manifest_roundtrip_and_invariants(tmp_path: Path) -> None:
     validate_partition_invariants(manifest.partitions, cfg.dataset.expected_rows)
 
 
+@pytest.mark.req("SPLIT-001")
 def test_split_manifest_immutability_and_tamper_detection(tmp_path: Path) -> None:
     cfg = load_bank_marketing_config()
     manifest_path = tmp_path / "split_manifest.json"
@@ -58,6 +60,7 @@ def test_split_manifest_immutability_and_tamper_detection(tmp_path: Path) -> Non
         verify_split_manifest(manifest_path, cfg)
 
 
+@pytest.mark.req("SPLIT-004")
 def test_order_preservation_rejects_shuffled_ids() -> None:
     validate_record_id_order([0, 1, 2, 3, 4], expected_start=0)
     with pytest.raises(SplitContractError, match="order violated"):
@@ -75,6 +78,7 @@ def test_assert_no_final_test_rows_blocks_sealed_ids() -> None:
         validate_no_forbidden_columns(["age", "duration"], cfg, feature_set="set_a")
 
 
+@pytest.mark.req("DATA-005", "SPLIT-002")
 @pytest.mark.needs_data
 def test_dev_partitions_disjoint_ordered_and_cover_dev_range() -> None:
     root = get_repo_root()

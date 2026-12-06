@@ -110,5 +110,103 @@ else:
         if tb_data[ver].get("freeze_manifest_sha256") != actual_canon_sha:
             err(f"trusted_bundles[{ver}] canonical sha mismatch vs artifacts/{ver}/freeze_manifest.json")
 
+# ---- 9. SRS requirements traceability via @pytest.mark.req(...) + waivers (S-14)
+import ast as _ast
+import json as _json_trace
+
+srs_matches = re.findall(r"^\| ([A-Z]+-\d{3}) \| (.+?) \|", read("docs/SRS.md"), re.M)
+srs_catalog: dict[str, str] = {rid: desc.strip() for rid, desc in srs_matches}
+req_to_tests: dict[str, list[str]] = {rid: [] for rid in srs_catalog}
+unknown_req_refs: list[str] = []
+
+for test_file in sorted((ROOT / "tests").rglob("test_*.py")):
+    rel_test = test_file.relative_to(ROOT).as_posix()
+    tree = _ast.parse(test_file.read_text(encoding="utf-8"), filename=rel_test)
+    for node in tree.body:
+        if not isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef)) or not node.name.startswith("test_"):
+            continue
+        for dec in node.decorator_list:
+            if (
+                isinstance(dec, _ast.Call)
+                and isinstance(dec.func, _ast.Attribute)
+                and dec.func.attr == "req"
+                and isinstance(dec.func.value, _ast.Attribute)
+                and dec.func.value.attr == "mark"
+            ):
+                for arg in dec.args:
+                    if isinstance(arg, _ast.Constant) and isinstance(arg.value, str):
+                        rid = arg.value
+                        if rid not in srs_catalog:
+                            unknown_req_refs.append(f"{rel_test}::{node.name} -> {rid}")
+                        else:
+                            req_to_tests[rid].append(f"`{rel_test}::{node.name}`")
+
+waiver_path = ROOT / "configs" / "srs_waivers.json"
+waivers: dict[str, dict[str, str]] = (
+    _json_trace.loads(waiver_path.read_text(encoding="utf-8")).get("waivers", {})
+    if waiver_path.is_file()
+    else {}
+)
+for bad_ref in unknown_req_refs:
+    err(f"Unknown SRS requirement ID in test marker: {bad_ref}")
+for w_id in sorted(set(waivers) - set(srs_catalog)):
+    err(f"Unknown SRS requirement ID in configs/srs_waivers.json: {w_id}")
+
+uncovered_ids: list[str] = []
+covered_count = 0
+waived_count = 0
+matrix_lines = [
+    "# RankGuard SRS Requirements Traceability Matrix",
+    "",
+    "> Auto-generated from `@pytest.mark.req(...)` markers across `tests/` and `configs/srs_waivers.json` via `python scripts/check_consistency.py --write-traceability` (`S-14`).",
+    "",
+]
+table_rows: list[str] = [
+    "| SRS ID | Status | Tests / Waiver Evidence | SRS Summary |",
+    "| :--- | :--- | :--- | :--- |",
+]
+for rid, desc in srs_catalog.items():
+    tests_for_id = sorted(dict.fromkeys(req_to_tests[rid]))
+    waiver = waivers.get(rid)
+    if tests_for_id:
+        covered_count += 1
+        status = "Covered"
+        evidence = "<br>".join(tests_for_id)
+    elif waiver and str(waiver.get("reason", "")).strip():
+        waived_count += 1
+        status = "Waived"
+        evidence = f"waived: {waiver['reason'].strip()}"
+    else:
+        uncovered_ids.append(rid)
+        status = "UNCOVERED"
+        evidence = "MISSING"
+    clean_desc = desc.replace("|", "\\|")
+    table_rows.append(f"| `{rid}` | {status} | {evidence} | {clean_desc} |")
+
+matrix_lines.append(
+    f"- **Total SRS Requirements:** {len(srs_catalog)} · "
+    f"**Covered by `@pytest.mark.req`:** {covered_count} · "
+    f"**Explicitly Waived:** {waived_count} · "
+    f"**Uncovered:** {len(uncovered_ids)}"
+)
+matrix_lines.append("")
+matrix_lines.extend(table_rows)
+matrix_md = "\n".join(matrix_lines) + "\n"
+
+if uncovered_ids:
+    err(f"Uncovered SRS IDs (missing @pytest.mark.req and waiver): {', '.join(uncovered_ids)}")
+
+matrix_path = ROOT / "docs" / "traceability_matrix.md"
+if "--write-traceability" in sys.argv:
+    with matrix_path.open("w", encoding="utf-8", newline="\n") as _mf:
+        _mf.write(matrix_md)
+else:
+    if not matrix_path.is_file():
+        err("docs/traceability_matrix.md missing (run scripts/check_consistency.py --write-traceability)")
+    else:
+        existing_md = matrix_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        if existing_md != matrix_md:
+            err("docs/traceability_matrix.md out of sync (run scripts/check_consistency.py --write-traceability)")
+
 print("\n".join(f"DRIFT: {e}" for e in errors) if errors else "consistency OK")
 sys.exit(1 if errors else 0)

@@ -61,6 +61,7 @@ def _make_client(
     return TestClient(app, raise_server_exceptions=False), mgr
 
 
+@pytest.mark.req("SVC-003", "SVC-004", "NFR-005")
 @pytest.mark.needs_data
 def test_api_bounds_huge_record_id_long_strings_body_limit_and_openapi(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -196,6 +197,7 @@ _ANY_CAT = st.one_of(
 )
 
 
+@pytest.mark.req("SVC-002", "SVC-003", "SVC-004")
 @given(
     rid=_ANY_RID,
     age=_ANY_NUM,

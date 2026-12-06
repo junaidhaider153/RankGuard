@@ -73,6 +73,7 @@ def _synthetic_lab_df(n: int = 200, seed: int = 42) -> pd.DataFrame:
     )
 
 
+@pytest.mark.req("REG-003", "REG-005")
 def test_handling_minutes_and_negative_clipping() -> None:
     # (max(10,0)+30 + max(0,0)+30 + max(-25,0)+30) / 60 = 100 / 60
     assert compute_handling_minutes(
@@ -90,6 +91,7 @@ def test_handling_minutes_and_negative_clipping() -> None:
     assert scaled.tolist() == pytest.approx([0.0, 150.0])
 
 
+@pytest.mark.req("REG-001", "REG-002", "REG-004")
 def test_regression_excludes_y_and_runs_lab_a(tmp_path: Path) -> None:
     cfg = _small_lab_config(tmp_path)
     df = _synthetic_lab_df(200)
@@ -120,6 +122,7 @@ def test_regression_excludes_y_and_runs_lab_a(tmp_path: Path) -> None:
         run_regression_lab(leaky, cfg, artifacts_dir=tmp_path, figures_dir=tmp_path)
 
 
+@pytest.mark.req("UNS-001", "UNS-002", "UNS-003")
 def test_unsupervised_lab_constraints_and_non_blocking_anomalies(tmp_path: Path) -> None:
     cfg = _small_lab_config(tmp_path)
     df = _synthetic_lab_df(200)

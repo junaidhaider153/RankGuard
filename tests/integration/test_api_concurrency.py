@@ -93,6 +93,7 @@ def test_rollback_single_load_and_registry_failure_restores_bundle(
     assert mgr.health_payload()["model_version"] == "v0.9.0"
 
 
+@pytest.mark.req("OPS-007")
 @pytest.mark.needs_data
 def test_concurrent_predict_batch_and_50_rollbacks_no_mixed_version(tmp_path: Path) -> None:
     """S-08: 8 scoring threads x 50 rollbacks produce zero mixed-version or failed responses."""

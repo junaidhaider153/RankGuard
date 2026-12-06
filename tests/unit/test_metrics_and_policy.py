@@ -25,6 +25,7 @@ def _selected_mask_in_input_order(
     return [sel_map[rid] for rid in record_ids]
 
 
+@pytest.mark.req("POL-001", "POL-004")
 def test_hand_checked_five_row_example() -> None:
     # TRD §8 Group 3 & python-quality.md hand check:
     # y=[1,0,1,0,0], p=[0.9,0.8,0.7,0.3,0.1], 40% cap -> K=2, TP=1, prec=0.5, rec=0.5, lift=1.25
@@ -51,6 +52,7 @@ def test_hand_checked_five_row_example() -> None:
     assert metrics["offline_value"] == pytest.approx(90.0)
 
 
+@pytest.mark.req("POL-002", "POL-004")
 def test_edge_cases_p0_k0_small_batch_empty_and_duplicates() -> None:
     # P = 0 -> recall & lift are None
     y_zero = np.array([0, 0, 0, 0, 0])
@@ -95,6 +97,7 @@ def test_edge_cases_p0_k0_small_batch_empty_and_duplicates() -> None:
         select_batch([5, 5, 6, 7, 8], [0.5, 0.4, 0.3, 0.2, 0.1])
 
 
+@pytest.mark.req("POL-003")
 def test_deterministic_tie_breaking_by_ascending_record_id() -> None:
     # Input intentionally unsorted by record_id with identical probabilities
     record_ids = [50, 10, 30, 20, 40]
@@ -105,6 +108,7 @@ def test_deterministic_tie_breaking_by_ascending_record_id() -> None:
     assert selected_ids == [10, 20]
 
 
+@pytest.mark.req("POL-001", "POL-005", "POL-006")
 def test_policy_rules_baselines_and_sensitivity_grid() -> None:
     record_ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     y = np.array([1, 0, 1, 0, 0, 0, 0, 0, 0, 0])

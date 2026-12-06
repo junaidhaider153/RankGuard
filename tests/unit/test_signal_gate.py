@@ -35,6 +35,7 @@ def test_classification_metrics_and_paired_diffs() -> None:
     assert pair["b_wins"] == 1
 
 
+@pytest.mark.req("SIG-001")
 def test_null_distribution_reproducible_seed_2026() -> None:
     rng = np.random.default_rng(7)
     y = rng.choice([0, 1], size=300, p=[0.94, 0.06])
@@ -51,6 +52,7 @@ def test_null_distribution_reproducible_seed_2026() -> None:
     assert rep_a.null_scores == rep_b.null_scores
 
 
+@pytest.mark.req("SIG-001", "SIG-002")
 def test_verdict_and_tie_set_logic() -> None:
     rng = np.random.default_rng(11)
     y = rng.choice([0, 1], size=200, p=[0.9, 0.1])
@@ -68,6 +70,7 @@ def test_verdict_and_tie_set_logic() -> None:
     assert "WeakTree" not in tied
 
 
+@pytest.mark.req("MODEL-007", "SIG-002", "SIG-003")
 def test_select_shortlist_no_signal_and_excludes_non_comparable() -> None:
     y = np.tile([0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 20)
     rep = null_distribution(y, [(50, 100), (100, 150), (150, 200)], draws=50, seed=2026)

@@ -44,6 +44,7 @@ def _make_mock_records(n: int = 520, *, age: int = 40, job: str = "admin.") -> l
     return [{"record_id": i + 1, **row_tpl} for i in range(n)]
 
 
+@pytest.mark.req("OPS-004")
 def test_psi_identical_vs_shifted_and_constant() -> None:
     rng = np.random.default_rng(42)
     ref = rng.normal(loc=40.0, scale=8.0, size=2000)
@@ -62,6 +63,7 @@ def test_psi_identical_vs_shifted_and_constant() -> None:
     assert np.isfinite(psi_const) and psi_const > 0.20
 
 
+@pytest.mark.req("OPS-004")
 def test_categorical_drift_tvd_jsd_and_unseen_bucket() -> None:
     ref = {"admin.": 0.5, "technician": 0.4, "unknown": 0.1}
     same_series = pd.Series(["admin."] * 50 + ["technician"] * 40 + ["unknown"] * 10)
@@ -79,6 +81,7 @@ def test_categorical_drift_tvd_jsd_and_unseen_bucket() -> None:
     assert d_shift["unknown_rate"] == 0.2
 
 
+@pytest.mark.req("OPS-003", "OPS-007", "NFR-005")
 def test_local_sqlite_store_crud_and_rollback(tmp_path) -> None:
     db_path = tmp_path / "telemetry.db"
     store = LocalSQLiteStore(db_path=db_path, default_bundle_version="v1.0.0")
@@ -134,6 +137,7 @@ def test_local_sqlite_store_crud_and_rollback(tmp_path) -> None:
     assert len(hist) == 1 and hist[0]["batch_id"] == "batch_1"
 
 
+@pytest.mark.req("OPS-003", "OPS-005")
 def test_consecutive_batch_alerts_and_delayed_positives_gate(tmp_path) -> None:
     cfg = load_bank_marketing_config()
     store = LocalSQLiteStore(db_path=tmp_path / "mon.db")
@@ -214,6 +218,7 @@ def test_consecutive_batch_alerts_and_delayed_positives_gate(tmp_path) -> None:
     assert l3_big["auto_retrain_policy"] == "disabled_by_design"
 
 
+@pytest.mark.req("OPS-005", "OPS-006")
 @pytest.mark.needs_data
 def test_near_constant_numeric_binary_drift_monitoring_ref_and_alert_sink(tmp_path: Path) -> None:
     """S-10: train+calibration ref + binary near-constant drift + JSONL alert sink."""
@@ -269,6 +274,7 @@ def test_near_constant_numeric_binary_drift_monitoring_ref_and_alert_sink(tmp_pa
     assert any(ev["batch_id"] == "b_route" and ev["owner"] == "ml_oncall" for ev in lines)
 
 
+@pytest.mark.req("SVC-004", "SVC-006")
 def test_validate_inference_records_error_codes() -> None:
     mock = MockBundle()
     valid_rec = _make_mock_records(1)[0]
@@ -299,6 +305,7 @@ def test_validate_inference_records_error_codes() -> None:
     }
 
 
+@pytest.mark.req("GOV-005", "NFR-002")
 def test_sqlite_hardening_fk_wal_retention_and_handover_exclusion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

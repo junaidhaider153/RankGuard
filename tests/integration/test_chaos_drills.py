@@ -13,6 +13,7 @@ from rankguard.data import load_dev_data
 from rankguard.predict import BundleManager
 
 
+@pytest.mark.req("OPS-001", "OPS-002", "OPS-006", "OPS-008", "NFR-001")
 @pytest.mark.needs_data
 def test_all_16_chaos_drills_and_cli_scorecard(tmp_path) -> None:
     cfg, pol_cfg = load_configs()
