@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -263,3 +265,72 @@ def test_regime_variants_from_config() -> None:
     for col in ("month", "day_of_week", "contact"):
         assert col not in a_no_regime.categorical_columns
     assert len(a_no_regime.categorical_columns) == 7
+
+
+@pytest.mark.req("SVC-009", "SVC-011", "NFR-006")
+def test_finalize_bundle_directory_and_load_roundtrip_synthetic(tmp_path: Path) -> None:
+    """Fast-CI synthetic coverage of build_feature_schema, build_reference_stats & finalize."""
+    import joblib
+    from sklearn.calibration import CalibratedClassifierCV
+    from sklearn.ensemble import IsolationForest
+    from sklearn.frozen import FrozenEstimator
+    from sklearn.linear_model import LogisticRegression, Ridge
+
+    from rankguard.config import load_configs, write_json_lf
+    from rankguard.policy import write_policy_artifact
+    from rankguard.predict import BundleManager, finalize_bundle_directory
+
+    b_cfg, p_cfg = load_configs()
+    df = _make_synthetic_set_a_df(60).copy()
+    df["record_id"] = np.arange(60, dtype=np.int64)
+    df["y"] = np.where(np.arange(60) % 5 == 0, "yes", "no")
+    cols = list(resolve_feature_columns(b_cfg, variant="A_no_regime").input_columns)
+    X = df[cols]
+    y = (df["y"] == "yes").astype(int).to_numpy()
+
+    clf = build_sparse_pipeline(
+        b_cfg, estimator=LogisticRegression(max_iter=200), variant="A_no_regime"
+    )
+    clf.fit(X, y)
+    cal = CalibratedClassifierCV(FrozenEstimator(clf), method="sigmoid").fit(X, y)
+    reg = build_sparse_pipeline(b_cfg, estimator=Ridge(alpha=1.0), variant="A_no_regime")
+    reg.fit(X, np.linspace(1.0, 5.0, len(X)))
+    prep_anom = reg[:-1]
+    iso = IsolationForest(n_estimators=10, random_state=42).fit(prep_anom.transform(X))
+
+    b_root = tmp_path / "artifacts"
+    b_dir = b_root / "v9.9.9"
+    b_dir.mkdir(parents=True)
+    joblib.dump(clf, b_dir / "clf_pipeline.joblib")
+    joblib.dump(cal, b_dir / "calibrator.joblib")
+    joblib.dump(reg, b_dir / "reg_pipeline.joblib")
+    joblib.dump(
+        {"input_columns": cols, "preprocessor": prep_anom, "model": iso, "threshold": -10.0},
+        b_dir / "anomaly_detector.joblib",
+    )
+    write_json_lf(
+        b_dir / "reg_metadata.json",
+        {
+            "chosen_bias_handling": "none",
+            "scale_factor_fit_on_train_residuals": 1.0,
+            "duan_smear_factor_fit_on_train": 1.0,
+        },
+    )
+    write_policy_artifact(p_cfg, output_path=b_dir / "policy.json")
+    finalize_bundle_directory(
+        b_dir,
+        model_version="v9.9.9",
+        cfg=b_cfg,
+        train_df=df,
+        policy_cfg=p_cfg,
+        signal_report={"status": "synthetic"},
+        baseline_metrics={"average_precision": 0.10},
+    )
+
+    mgr = BundleManager(
+        bundles_root=b_root, bank_cfg=b_cfg, policy_cfg=p_cfg, require_trusted_root=False
+    )
+    assert mgr.load("v9.9.9"), mgr.status_reason
+    assert (b_dir / "checksums.sha256").is_file()
+    out = mgr.score_batch(df.iloc[:10][["record_id", *cols]], log_telemetry=False)
+    assert out["valid_count"] == 10

@@ -376,3 +376,120 @@ def test_two_phase_access_log_recovery_and_completed_lock(tmp_path: Path) -> Non
             sealed_path=dummy_sealed,
             human_approved_retry_reason="attempt_after_deleting_log",
         )
+
+
+@pytest.mark.req("GOV-002", "GOV-003", "GOV-004")
+def test_evaluate_frozen_split_and_release_fast_synthetic(tmp_path: Path) -> None:
+    """Fast-CI synthetic coverage of unified evaluate_frozen_split & release gate (S-15)."""
+    from dataclasses import replace
+
+    from rankguard.calibrate import fit_base_on_train_only, fit_calibrator_on_cal_only
+    from rankguard.config import BankMarketingConfig, write_json_lf
+    from rankguard.predict import MockBundle, canonical_freeze_sha256, sha256_file
+
+    b_cfg, _ = load_configs()
+    cfg_dict = b_cfg.model_dump()
+    cfg_dict["dataset"]["expected_rows"] = 240
+    cfg_dict["splits"]["partitions"] = {
+        "train": [0, 140],
+        "calibration": [140, 180],
+        "policy_validation": [180, 220],
+        "final_test": [220, 240],
+    }
+    cfg_dict["splits"]["forward_folds"] = [
+        {"name": "fold_1", "train": [0, 60], "val": [60, 85]},
+        {"name": "fold_2", "train": [0, 85], "val": [85, 110]},
+        {"name": "fold_3", "train": [0, 110], "val": [110, 140]},
+    ]
+    cfg_dict["evaluation"]["bootstrap"]["block_length"] = 5
+    cfg_dict["evaluation"]["bootstrap"]["n_resamples"] = 25
+    small_cfg = BankMarketingConfig.model_validate(cfg_dict)
+
+    rng = np.random.default_rng(55)
+    n_all = 240
+    all_df = pd.DataFrame(
+        {
+            "record_id": np.arange(n_all, dtype=np.int64),
+            "age": rng.integers(20, 65, size=n_all),
+            "pdays": rng.choice([999, 7], p=[0.85, 0.15], size=n_all),
+            "previous": rng.choice([0, 1], p=[0.80, 0.20], size=n_all),
+            "job": rng.choice(["admin.", "blue-collar", "unknown"], size=n_all),
+            "marital": rng.choice(["married", "single", "divorced"], size=n_all),
+            "education": rng.choice(["university.degree", "high.school", "unknown"], size=n_all),
+            "default": rng.choice(["no", "unknown"], size=n_all),
+            "housing": rng.choice(["yes", "no"], size=n_all),
+            "loan": rng.choice(["no", "yes"], size=n_all),
+            "poutcome": rng.choice(["nonexistent", "success"], size=n_all),
+            "duration": rng.integers(30, 400, size=n_all),
+            "y": rng.choice(["no", "yes"], p=[0.80, 0.20], size=n_all),
+        }
+    )
+    dev_p = tmp_path / "dev.parquet"
+    sealed_p = tmp_path / "sealed.parquet"
+    all_df.iloc[:220].to_parquet(dev_p, index=False, engine="pyarrow")
+    all_df.iloc[220:240].to_parquet(sealed_p, index=False, engine="pyarrow")
+
+    bundle_dir = tmp_path / "artifacts" / "v1.0.1"
+    pol_p = write_json_lf(bundle_dir / "policy.json", {"policy_version": "policy_v1.0.0"})
+    mock = MockBundle(version="v1.0.1")
+    mock.bundles_root = tmp_path / "artifacts"
+    base_pipe = fit_base_on_train_only(
+        all_df.iloc[:220],
+        small_cfg,
+        algorithm="LogisticRegression",
+        hyperparameters={"C": 0.1},
+    )
+    cal_pipe = fit_calibrator_on_cal_only(base_pipe, all_df.iloc[:220], small_cfg)
+    assert mock._bundle is not None
+    mock._bundle = replace(mock._bundle, clf_pipeline=base_pipe, calibrator=cal_pipe)
+    fm = _mock_freeze_manifest()
+    fm["artifacts"] = {"policy.json": sha256_file(pol_p)}
+    fm["freeze_manifest_sha256"] = canonical_freeze_sha256(fm)
+    fm_p = tmp_path / "freeze_manifest.json"
+    write_json_lf(fm_p, fm)
+
+    sc_p = tmp_path / "chaos_scorecard.md"
+    sc_p.write_text("# Scorecard\n16/16 passed\n", encoding="utf-8")
+
+    # 1. Rehearsal on policy_validation leaves zero access logs
+    rehearsal = evaluate_frozen_split(
+        mock,
+        small_cfg,
+        split="policy_validation",
+        dev_path=dev_p,
+        freeze_manifest_path=fm_p,
+        scorecard_path=sc_p,
+        output_path=tmp_path / "rehearsal.json",
+    )
+    assert rehearsal["record_id_aligned"] is True
+    assert rehearsal["rejected_count"] == 0
+
+    # 2. Final test single evaluation & release decision
+    final_m = evaluate_frozen_split(
+        mock,
+        small_cfg,
+        split="final_test",
+        allow_final_test=True,
+        dev_path=dev_p,
+        sealed_path=sealed_p,
+        freeze_manifest_path=fm_p,
+        scorecard_path=sc_p,
+        output_path=tmp_path / "final_metrics.json",
+        access_log_path=tmp_path / "access.json",
+        consumed_receipt_path=tmp_path / "consumed.json",
+    )
+    assert final_m["access_count"] == 1
+    rel = compute_release_decision(
+        final_metrics_path=tmp_path / "final_metrics.json",
+        freeze_manifest_path=fm_p,
+        output_path=tmp_path / "release_decision.json",
+    )
+    assert rel["decision"] in {"GO", "LIMITED PILOT", "NO-GO"}
+
+    err_rep = run_dev_error_analysis(
+        all_df.iloc[:220],
+        mock,
+        small_cfg,
+        output_path=tmp_path / "dev_err.json",
+    )
+    assert "error_examples" in err_rep and "proxy_review" in err_rep

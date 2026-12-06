@@ -23,7 +23,7 @@ test-fast:
 	pytest tests/unit tests/integration -m "not slow and not needs_data and not final_test"
 
 clean:
-	rm -rf .pytest_cache .mypy_cache .ruff_cache htmlcov .coverage handover
+	$(PYTHON) -c "import pathlib, shutil; [shutil.rmtree(p, ignore_errors=True) for p in ('.pytest_cache', '.mypy_cache', '.ruff_cache', '.hypothesis', 'htmlcov', 'handover')]; pathlib.Path('.coverage').unlink(missing_ok=True)"
 
 check:
 	$(PYTHON) scripts/check_consistency.py

@@ -10,6 +10,7 @@ from rankguard.policy import (
     compute_ev_breakeven_sensitivity,
     evaluate_batched_policy_validation,
     evaluate_policy_metrics,
+    evaluate_policy_on_policy_validation,
     random_baseline,
     run_sensitivity_grid,
     select_batch,
@@ -168,3 +169,51 @@ def test_batched_policy_evaluation_and_ev_breakeven_sensitivity() -> None:
     assert by_p[0.28]["binding_constraint"] == "expected_value"
     assert by_p[0.50]["binding_constraint"] == "expected_value"
     assert by_p[0.50]["selected_count"] == 0
+
+
+@pytest.mark.req("POL-001", "POL-005", "POL-006", "POL-007")
+def test_evaluate_policy_on_policy_validation_synthetic(tmp_path) -> None:
+    """Fast-CI synthetic coverage of full policy validation report + Chart 13/14 (S-15)."""
+    import pandas as pd
+
+    from rankguard.config import BankMarketingConfig, load_configs
+
+    b_cfg, p_cfg = load_configs()
+    cfg_dict = b_cfg.model_dump()
+    cfg_dict["dataset"]["expected_rows"] = 240
+    cfg_dict["splits"]["partitions"] = {
+        "train": [0, 140],
+        "calibration": [140, 180],
+        "policy_validation": [180, 220],
+        "final_test": [220, 240],
+    }
+    cfg_dict["splits"]["forward_folds"] = [
+        {"name": "fold_1", "train": [0, 60], "val": [60, 85]},
+        {"name": "fold_2", "train": [0, 85], "val": [85, 110]},
+        {"name": "fold_3", "train": [0, 110], "val": [110, 140]},
+    ]
+    small_cfg = BankMarketingConfig.model_validate(cfg_dict)
+
+    rng = np.random.default_rng(77)
+    dev_df = pd.DataFrame(
+        {
+            "record_id": np.arange(220, dtype=np.int64),
+            "y": rng.choice(["no", "yes"], p=[0.80, 0.20], size=220),
+        }
+    )
+    pol_probs = rng.uniform(0.06, 0.45, size=40)
+    res = evaluate_policy_on_policy_validation(
+        dev_df,
+        pol_probs,
+        small_cfg,
+        p_cfg,
+        policy_json_path=tmp_path / "policy.json",
+        queue_csv_path=tmp_path / "queue.csv",
+        figures_dir=tmp_path / "figs",
+    )
+    assert (tmp_path / "policy.json").is_file()
+    assert (tmp_path / "queue.csv").is_file()
+    assert (tmp_path / "figs" / "13_policy_sensitivity.png").is_file()
+    assert (tmp_path / "figs" / "14_ev_breakeven_sensitivity.png").is_file()
+    assert res["binding_constraint"] == "capacity"
+    assert "per_batch_1000_evaluation" in res
