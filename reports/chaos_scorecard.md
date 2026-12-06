@@ -20,5 +20,5 @@
 | D12 | Duration leakage trap + production exclusion | modeling_runtime | Yes | **PASS** | Zero production leakage possible; demo stamped |
 | D13 | Overfitting deep tree vs regularized tree | modeling_runtime | Yes | **PASS** | Deep tree memorized train (gap=0.4361) |
 | D14 | Invalid hyperparameter + corrupt artifact readiness 503 | modeling_runtime | Yes | **PASS** | Prevented serving corrupted probabilities |
-| D15 | CPU resource pressure (max 1,000-row batch) | modeling_runtime | Yes | **PASS** | Peak traced RAM 1.25 MB << 8 GB budget |
+| D15 | CPU resource pressure (max 1,000-row batch) | modeling_runtime | Yes | **PASS** | Process RSS 217.45 MB (traced delta 1.25 MB) << 8 GB budget |
 | D16 | Delayed-label replay & natural drift | modeling_runtime | Yes | **PASS** | Natural drift alerts fired without triggering auto-retrain |

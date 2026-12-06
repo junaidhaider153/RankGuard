@@ -7,8 +7,8 @@
 ## 1. Exact Pinned Stack (Verified Against `requirements.txt` & `.python-version`)
 
 - **Python:** `3.12` (`.python-version`: `3.12`)
-- **Core Stack:** `scikit-learn==1.9.1`, `numpy==2.5.4`, `pandas==3.0.6`, `scipy==1.18.1`, `joblib==1.6.0`, `imbalanced-learn==0.14.2`, `fastapi==0.135.3`, `pydantic==2.13.2`, `uvicorn==0.44.0`
-- **Active Bundle:** `artifacts/v1.0.1/` (manifests & LF-normalized `checksums.sha256` committed in Git; binaries included in `handover/rankguard-handover.zip` via `make handover`)
+- **Core Stack:** `scikit-learn==1.9.1`, `numpy==2.5.4`, `pandas==3.0.6`, `scipy==1.18.1`, `joblib==1.6.0`, `imbalanced-learn==0.14.2`, `fastapi==0.165.0`, `pydantic==2.14.4`, `uvicorn==0.54.0`
+- **Active Bundle:** `artifacts/v1.0.2/` (manifests & `checksums.sha256` committed in Git with `.gitattributes` `artifacts/** -text` preserving byte-exact CRLF/LF bytes across OSes; binaries included in `handover/rankguard-handover.zip` via `make handover`)
 
 ---
 
@@ -16,9 +16,9 @@
 
 | Environment / Check | Command / Test | Result | Tolerance / Detail |
 | :--- | :--- | :--- | :--- |
-| **Bundle Parity (`BundleManager` vs offline pipeline)** | `pytest tests/integration/test_model_parity.py` + `policy_validation` rehearsal | **PASS (`0.0` diff)** | `reports/rehearsal_metrics.json`: `max_parity_diff = 0.0` (`<= 1e-6`), `hard_failures = 0` |
-| **Cross-OS Manifest SHA-256 Check** | `.github/workflows/ci.yml` (`ubuntu-latest` + `windows-latest`) & `test_write_json_lf_and_gitattributes_and_frozen_checksums` | **PASS** | LF line-endings (`S-04`) enforced by `.gitattributes` and `write_json_lf()` |
-| **Clean Acquisition & Split Check** | `rankguard acquire` + `pytest tests/unit tests/integration -m "not final_test"` | **90 passed, 1 skipped** (local without `bank-additional-full.csv` cached in `data/raw/`; `nightly-full-data` runs full acquire) | Zero secrets (`STORAGE_BACKEND=local`), Peak traced RAM `1.28 MB` (`<< 8 GB`) |
+| **Bundle Parity (Offline Disk Pipeline vs Fresh API)** | `pytest tests/integration/test_model_parity.py` + `policy_validation` rehearsal | **PASS (`0.0` diff)** | `reports/rehearsal_metrics.json`: `parity_mode = "independent_offline_vs_fresh_api"`, `max_parity_diff = 0.0` (`<= 1e-6`), `hard_failures = 0` |
+| **Cross-OS Byte Preservation Check** | `test_write_json_lf_and_gitattributes_and_frozen_checksums` (`tests/unit/test_repo_scaffold.py`) | **PASS** | `.gitattributes` `artifacts/** -text` preserves verbatim bundle bytes (including historical CRLF JSONs in `v0.9.0`/`v1.0.0`); new manifests/JSONs use `write_json_lf()` |
+| **Clean Acquisition & Split Check** | `rankguard acquire` + `pytest tests/unit tests/integration -m "not final_test"` | **PASS (`106 passed, 1 skipped` non-raw-CSV unit & integration tests)** | Raw UCI CSV absent post-sealing (`test_data_contract.py` raw test skipped); zero secrets (`STORAGE_BACKEND=local`), D15 OS process RSS `217.45 MB` (traced batch delta `1.25 MB`, `<< 8 GB`) |
 
 ---
 
@@ -39,7 +39,7 @@ pip check
 
 # 3. Verify repo & frozen manifest integrity
 python scripts/check_consistency.py
-(cd artifacts/v1.0.1 && sha256sum -c checksums.sha256)
+(cd artifacts/v1.0.2 && sha256sum -c checksums.sha256)
 
 # 4. Run non-final-test parity & fast verification suite (development scope only)
 export STORAGE_BACKEND=local
@@ -54,11 +54,11 @@ from rankguard.reporting import evaluate_frozen_split
 root = get_repo_root()
 cfg, pol = load_configs()
 mgr = BundleManager(bundles_root=root / 'artifacts', bank_cfg=cfg, policy_cfg=pol)
-assert mgr.load('v1.0.1'), mgr.status_reason
+assert mgr.load('v1.0.2'), mgr.status_reason
 res = evaluate_frozen_split(
     mgr, cfg,
     split='policy_validation',
-    freeze_manifest_path=root / 'artifacts' / 'v1.0.1' / 'freeze_manifest.json',
+    freeze_manifest_path=root / 'artifacts' / 'v1.0.2' / 'freeze_manifest.json',
     output_path=root / 'handover' / 'colab_repro_rehearsal.json',
 )
 assert res['operational_parity_audit']['max_parity_diff'] <= 1e-6

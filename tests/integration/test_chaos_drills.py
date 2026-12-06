@@ -47,6 +47,9 @@ def test_all_16_chaos_drills_and_cli_scorecard(tmp_path) -> None:
     assert len(inc_df) == 16
     assert list(inc_df.columns) == list(INCIDENT_LOG_COLUMNS)
     assert (inc_df["fix_helped"] == False).sum() >= 2  # noqa: E712
+    d15_row = inc_df.loc[inc_df["drill_id"] == "D15"].iloc[0]
+    assert "process_rss=" in str(d15_row["observed_symptom"])
+    assert "peak_traced_ram=" in str(d15_row["observed_symptom"])
 
     pm_text = postmortem_p.read_text(encoding="utf-8")
     assert "## Postmortem 1:" in pm_text

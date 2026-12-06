@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import csv
+import ctypes
+import ctypes.wintypes
 import json
 import math
 import shutil
+import sys
 import tempfile
 import tracemalloc
 from pathlib import Path
@@ -64,6 +67,51 @@ def _sample_valid_records(
     cols = ["record_id", *req_cols]
     recs = sub[cols].to_dict(orient="records")
     return [{str(k): v for k, v in r.items()} for r in recs]
+
+
+def _get_process_rss_mb() -> float | None:
+    """Measure current OS process resident set size (RSS) in MiB without extra deps."""
+    if sys.platform == "win32":
+
+        class _ProcessMemoryCounters(ctypes.Structure):
+            _fields_ = [
+                ("cb", ctypes.wintypes.DWORD),
+                ("PageFaultCount", ctypes.wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        k32.GetCurrentProcess.restype = ctypes.wintypes.HANDLE
+        psapi.GetProcessMemoryInfo.argtypes = [
+            ctypes.wintypes.HANDLE,
+            ctypes.POINTER(_ProcessMemoryCounters),
+            ctypes.wintypes.DWORD,
+        ]
+        psapi.GetProcessMemoryInfo.restype = ctypes.wintypes.BOOL
+        pmc = _ProcessMemoryCounters()
+        pmc.cb = ctypes.sizeof(pmc)
+        if psapi.GetProcessMemoryInfo(k32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb):
+            return float(pmc.WorkingSetSize) / (1024.0 * 1024.0)
+        return None
+    status_p = Path("/proc/self/status")
+    if status_p.is_file():
+        for line in status_p.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.startswith("VmRSS:"):
+                parts = line.split()
+                if len(parts) >= 2:
+                    return float(parts[1]) / 1024.0
+    import resource
+
+    usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return float(usage) / ((1024.0 * 1024.0) if sys.platform == "darwin" else 1024.0)
 
 
 def run_all_chaos_drills(
@@ -590,7 +638,13 @@ def run_all_chaos_drills(
     _, peak_bytes = tracemalloc.get_traced_memory()
     tracemalloc.stop()
     peak_mb = peak_bytes / (1024 * 1024)
-    d15_pass = d15_res["valid_count"] == 1000 and peak_mb < 1024.0
+    process_rss_mb = _get_process_rss_mb()
+    rss_str = f"{process_rss_mb:.2f} MB" if process_rss_mb is not None else "N/A"
+    d15_pass = (
+        d15_res["valid_count"] == 1000
+        and peak_mb < 1024.0
+        and (process_rss_mb is None or process_rss_mb < 8192.0)
+    )
     incidents.append(
         {
             "drill_id": "D15",
@@ -598,12 +652,16 @@ def run_all_chaos_drills(
             "category": "modeling_runtime",
             "seed": seed,
             "trigger": "Scored full 1,000-row max batch under single-process CPU constraints",
-            "observed_symptom": f"valid=1000, peak_traced_ram={peak_mb:.2f} MB",
+            "observed_symptom": (
+                f"valid=1000, process_rss={rss_str}, peak_traced_ram={peak_mb:.2f} MB"
+            ),
             "root_cause": "Max-envelope inference memory/CPU burst",
             "mitigation_attempted": "max_batch_rows=1000 cap + sparse matrix scoring + n_jobs<=2",
             "fix_helped": True,
             "outcome_status": "PASS" if d15_pass else "FAIL",
-            "metric_impact": f"Peak traced RAM {peak_mb:.2f} MB << 8 GB budget",
+            "metric_impact": (
+                f"Process RSS {rss_str} (traced delta {peak_mb:.2f} MB) << 8 GB budget"
+            ),
             "follow_up_action": "Reject >1000 row payloads at API boundary",
         }
     )

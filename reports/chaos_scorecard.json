@@ -8,8 +8,8 @@
     "D05",
     "D11"
   ],
-  "scorecard_md_sha256": "fc65c65b2ffe62be2735de90419a6d56c562b918e1abb9874729df4444b6ed77",
-  "incident_log_sha256": "1a6f7dc14fee6aa7606daca3add28d2b78d7886f5380f6c446c085e70ccb5361",
+  "scorecard_md_sha256": "3e8330b9043fdc5b1fdd4bb404fac6a340f19dbb221734e9ff6652008edf623b",
+  "incident_log_sha256": "bb77c2f04d35bc48f3d5ffce23168eb51bf25fc8aee4ac5bd2bac51b8449f3be",
   "drills": [
     {
       "drill_id": "D01",

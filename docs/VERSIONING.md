@@ -18,7 +18,7 @@ RankGuard intentionally separates **five independent version namespaces** so doc
 
 ## 2. Bundle Inventory (`artifacts/`)
 
-All bundles under `artifacts/` are immutable once written and guarded by LF-normalized SHA-256 checksums (`checksums.sha256` and `configs/trusted_bundles.json`). Notice that only manifests, checksums, and JSON metadata are committed to Git; `*.joblib` binaries are distributed inside `handover/rankguard-handover.zip` (`make handover`).
+All bundles under `artifacts/` are immutable once written and guarded by exact byte-for-byte SHA-256 checksums (`checksums.sha256` and `configs/trusted_bundles.json`). Notice that `.gitattributes` applies `artifacts/** -text` so Git preserves original bytes verbatim across OSes (including historical CRLF JSON files in `v0.9.0`/`v1.0.0`, while newly generated JSON files use `write_json_lf()`). Only manifests, checksums, and JSON metadata are committed to Git; `*.joblib` binaries are distributed inside `handover/rankguard-handover.zip` (`make handover`).
 
 | Bundle | Created (UTC) | Purpose & Lineage | Status & Usage |
 | :--- | :--- | :--- | :--- |
