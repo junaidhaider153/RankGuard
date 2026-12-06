@@ -1,0 +1,20 @@
+{
+  "schema_version": "trusted_bundles_v1",
+  "trusted_bundles": {
+    "v0.9.0": {
+      "freeze_manifest_file_sha256": "19f208d715aa0590639f29ce99ab5bd704b52e980e889e1f3a64540639c75757",
+      "freeze_manifest_sha256": "ea8908ed62ba2a93ed1d66a5ff11b31e42c5c895682afedde92afdc064e13d3b",
+      "bundle_manifest_file_sha256": "45c2051e1c229a31158ffcdd64147e8b8a755d5e65fcfe44c60e0edf4d87022a"
+    },
+    "v1.0.0": {
+      "freeze_manifest_file_sha256": "628df2033d597508d535f6b4a1b7a0f29c1ab93905cf78bcb9a934298e6541c1",
+      "freeze_manifest_sha256": "a984afbff28ae66f2091d9140f608a56f374aba7e80924d8dee685c2f66ea88b",
+      "bundle_manifest_file_sha256": "e5cb9095e3e53e64efece0a0955c3247e3bae3e2e6142c00d8647f4a076839d1"
+    },
+    "v1.0.1": {
+      "freeze_manifest_file_sha256": "ca46016bdb4ccc4d97fd56515d84caae4c208667fc648528b577fa3c1aca0dd2",
+      "freeze_manifest_sha256": "26fd0a8e3efe5bf2e3aa13b4d029464390fb1bbd392fd97476f4ed5b06f0907a",
+      "bundle_manifest_file_sha256": "5fefbadff7aef83198bce6278ac8fd98123a468669a84aa25815bc9de02a3d9a"
+    }
+  }
+}

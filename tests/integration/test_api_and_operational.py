@@ -359,3 +359,77 @@ def test_release_binary_archive_preserves_cross_os_bundle_load(tmp_path: Path) -
     payload = mgr.health_payload()
     assert payload["status"] == "ready"
     assert payload["bundle_sha256_verified"] is True
+    assert payload["trusted_root_verified"] is True
+
+
+@pytest.mark.needs_data
+def test_external_trust_root_rejects_consistent_sibling_manifest_tamper(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S-06: swapping a joblib AND rewriting sibling manifests still fails external trust root."""
+    import hashlib
+
+    from rankguard.predict import canonical_freeze_sha256
+
+    root = get_repo_root()
+    tampered_root = tmp_path / "artifacts"
+    tampered_v1 = tampered_root / "v1.0.1"
+    shutil.copytree(root / "artifacts" / "v1.0.1", tampered_v1)
+
+    # 1. Legitimate bundle passes external trust root
+    ok_mgr = BundleManager(bundles_root=tampered_root)
+    assert ok_mgr.load("v1.0.1") is True
+    assert ok_mgr.trusted_root_verified is True
+
+    # 2. Attacker swaps calibrator.joblib & updates sibling manifests consistently
+    fake_payload = b"malicious-swapped-pickle-bytes"
+    (tampered_v1 / "calibrator.joblib").write_bytes(fake_payload)
+    fake_sha = hashlib.sha256(fake_payload).hexdigest()
+
+    bm = json.loads((tampered_v1 / "bundle_manifest.json").read_text(encoding="utf-8"))
+    bm["artifacts"]["calibrator.joblib"] = fake_sha
+    (tampered_v1 / "bundle_manifest.json").write_text(json.dumps(bm, indent=2), encoding="utf-8")
+
+    fm = json.loads((tampered_v1 / "freeze_manifest.json").read_text(encoding="utf-8"))
+    fm["artifacts"]["calibrator.joblib"] = fake_sha
+    fm["freeze_manifest_sha256"] = canonical_freeze_sha256(fm)
+    (tampered_v1 / "freeze_manifest.json").write_text(json.dumps(fm, indent=2), encoding="utf-8")
+
+    # Even with consistent internal manifests, external committed trust root rejects it
+    bad_mgr = BundleManager(bundles_root=tampered_root)
+    assert bad_mgr.load("v1.0.1") is False
+    assert "trusted_freeze_mismatch" in bad_mgr.status_reason
+    assert bad_mgr.trusted_root_verified is False
+
+    # 3. Deleting freeze_manifest.json to fall back to bundle_manifest.json also fails
+    (tampered_v1 / "freeze_manifest.json").unlink()
+    no_freeze_mgr = BundleManager(bundles_root=tampered_root)
+    assert no_freeze_mgr.load("v1.0.1") is False
+    assert "missing_trusted_freeze_manifest" in no_freeze_mgr.status_reason
+
+    # 4. Disagreement between bundle_manifest and freeze_manifest fails under env pin
+    shutil.copy2(
+        root / "artifacts" / "v1.0.1" / "freeze_manifest.json",
+        tampered_v1 / "freeze_manifest.json",
+    )
+    shutil.copy2(
+        root / "artifacts" / "v1.0.1" / "calibrator.joblib",
+        tampered_v1 / "calibrator.joblib",
+    )
+    monkeypatch.setenv(
+        "RANKGUARD_TRUSTED_FREEZE_SHA256",
+        "26fd0a8e3efe5bf2e3aa13b4d029464390fb1bbd392fd97476f4ed5b06f0907a",
+    )
+    mismatch_mgr = BundleManager(bundles_root=tampered_root)
+    assert mismatch_mgr.load("v1.0.1") is False
+    assert "bundle_freeze_manifest_mismatch" in mismatch_mgr.status_reason
+
+    # 5. Wrong RANKGUARD_TRUSTED_FREEZE_SHA256 env override rejects even genuine v1.0.1
+    shutil.copy2(
+        root / "artifacts" / "v1.0.1" / "bundle_manifest.json",
+        tampered_v1 / "bundle_manifest.json",
+    )
+    monkeypatch.setenv("RANKGUARD_TRUSTED_FREEZE_SHA256", "0" * 64)
+    wrong_env_mgr = BundleManager(bundles_root=tampered_root)
+    assert wrong_env_mgr.load("v1.0.1") is False
+    assert "trusted_freeze_mismatch" in wrong_env_mgr.status_reason

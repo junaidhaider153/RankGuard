@@ -88,5 +88,27 @@ if exp_csv.is_file():
                 err(f"reports/experiments.csv line {idx} has invalid git_commit={gc!r}")
                 break
 
+# ---- 8. External trusted-bundle hashes must match committed freeze manifests (S-06)
+trusted_p = ROOT / "configs" / "trusted_bundles.json"
+if not trusted_p.is_file():
+    err("configs/trusted_bundles.json missing")
+else:
+    import hashlib as _hl, json as _json
+    tb_data = _json.loads(trusted_p.read_text(encoding="utf-8")).get("trusted_bundles", {})
+    for ver in ("v0.9.0", "v1.0.0", "v1.0.1"):
+        if ver not in tb_data:
+            err(f"configs/trusted_bundles.json missing '{ver}'")
+            continue
+        fm_p = ROOT / "artifacts" / ver / "freeze_manifest.json"
+        if not fm_p.is_file():
+            err(f"artifacts/{ver}/freeze_manifest.json missing")
+            continue
+        actual_file_sha = _hl.sha256(fm_p.read_bytes()).hexdigest()
+        actual_canon_sha = _json.loads(fm_p.read_text(encoding="utf-8")).get("freeze_manifest_sha256")
+        if tb_data[ver].get("freeze_manifest_file_sha256") != actual_file_sha:
+            err(f"trusted_bundles[{ver}] file sha mismatch vs artifacts/{ver}/freeze_manifest.json")
+        if tb_data[ver].get("freeze_manifest_sha256") != actual_canon_sha:
+            err(f"trusted_bundles[{ver}] canonical sha mismatch vs artifacts/{ver}/freeze_manifest.json")
+
 print("\n".join(f"DRIFT: {e}" for e in errors) if errors else "consistency OK")
 sys.exit(1 if errors else 0)

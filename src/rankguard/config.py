@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DEFAULT_BANK_CONFIG_PATH = Path("configs/bank_marketing.yaml")
 DEFAULT_POLICY_CONFIG_PATH = Path("configs/policy_default.yaml")
+DEFAULT_TRUSTED_BUNDLES_PATH = Path("configs/trusted_bundles.json")
 
 
 class StrictBaseModel(BaseModel):
@@ -536,3 +537,19 @@ def load_configs(
         load_bank_marketing_config(bank_config_path),
         load_policy_config(policy_config_path),
     )
+
+
+def load_trusted_bundles(path: Path | None = None) -> dict[str, dict[str, str]]:
+    """Load committed external trust-root hashes for frozen bundles (S-06)."""
+    resolved = path if path is not None else get_repo_root() / DEFAULT_TRUSTED_BUNDLES_PATH
+    if not resolved.is_file():
+        return {}
+    raw = json.loads(resolved.read_text(encoding="utf-8"))
+    bundles = raw.get("trusted_bundles", {})
+    if not isinstance(bundles, dict):
+        raise ValueError(f"Expected 'trusted_bundles' mapping at {resolved}.")
+    return {
+        str(ver): {str(k): str(v) for k, v in entry.items()}
+        for ver, entry in bundles.items()
+        if isinstance(entry, dict)
+    }

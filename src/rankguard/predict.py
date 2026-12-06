@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import os
 import re
 import sys
 import time
@@ -23,6 +24,7 @@ from rankguard.config import (
     PolicyConfig,
     get_repo_root,
     load_configs,
+    load_trusted_bundles,
     write_json_lf,
     write_text_lf,
 )
@@ -61,6 +63,13 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             hasher.update(chunk)
     return hasher.hexdigest()
+
+
+def canonical_freeze_sha256(manifest: Mapping[str, Any]) -> str:
+    """Compute canonical SHA-256 of a freeze manifest excluding self-hash field."""
+    body = {k: v for k, v in manifest.items() if k != "freeze_manifest_sha256"}
+    raw = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
 
 
 def collect_runtime_versions(packages: Sequence[str]) -> dict[str, str]:
@@ -222,17 +231,24 @@ class BundleManager:
         store: TelemetryStore | None = None,
         bank_cfg: BankMarketingConfig | None = None,
         policy_cfg: PolicyConfig | None = None,
+        trusted_bundles: dict[str, dict[str, str]] | None = None,
+        require_trusted_root: bool = True,
     ) -> None:
         b_def, p_def = load_configs()
         self.bank_cfg = bank_cfg or b_def
         self.policy_cfg = policy_cfg or p_def
         self.bundles_root = bundles_root or (get_repo_root() / DEFAULT_BUNDLES_ROOT)
         self.store = store
+        self.trusted_bundles = (
+            trusted_bundles if trusted_bundles is not None else load_trusted_bundles()
+        )
+        self.require_trusted_root = require_trusted_root
 
         self.ready: bool = False
         self.status_reason: str = "not_loaded"
         self.active_version: str = "unknown"
         self.bundle_sha256_verified: bool = False
+        self.trusted_root_verified: bool = False
         self.runtime_verified: bool = False
 
         self.manifest: dict[str, Any] = {}
@@ -249,6 +265,7 @@ class BundleManager:
     def _fail(self, reason: str) -> bool:
         self.ready = False
         self.bundle_sha256_verified = False
+        self.trusted_root_verified = False
         self.status_reason = reason
         return False
 
@@ -263,8 +280,16 @@ class BundleManager:
             raise ValueError(f"path_traversal_rejected: '{version}' escapes bundles_root")
         return candidate
 
-    def load(self, version: str | None = None, *, bundle_dir: Path | None = None) -> bool:
-        """Load and verify SHA-256 checksums, runtime versions, and joblib artifacts."""
+    def load(
+        self,
+        version: str | None = None,
+        *,
+        bundle_dir: Path | None = None,
+        expected_freeze_sha256: str | None = None,
+        require_trusted_root: bool | None = None,
+    ) -> bool:
+        """Load and verify external trust root, SHA-256 checksums, runtime, and joblibs."""
+        self.trusted_root_verified = False
         chosen_version = version or (
             self.store.get_active_bundle_version()
             if self.store is not None
@@ -282,6 +307,23 @@ class BundleManager:
 
         freeze_path = target_dir / "freeze_manifest.json"
         bundle_manifest_path = target_dir / "bundle_manifest.json"
+        enforce_trust = (
+            self.require_trusted_root if require_trusted_root is None else require_trusted_root
+        )
+        env_freeze_sha = os.environ.get("RANKGUARD_TRUSTED_FREEZE_SHA256", "").strip()
+        pinned_sha = (expected_freeze_sha256 or "").strip() or env_freeze_sha
+        trusted_entry = self.trusted_bundles.get(chosen_version)
+
+        if enforce_trust and not pinned_sha and trusted_entry is None:
+            return self._fail(
+                f"untrusted_bundle_version: no external trust root for '{chosen_version}'"
+            )
+
+        if enforce_trust and not freeze_path.is_file():
+            return self._fail(
+                f"missing_trusted_freeze_manifest: {freeze_path} required to verify trust root"
+            )
+
         manifest_path = freeze_path if freeze_path.is_file() else bundle_manifest_path
 
         if not manifest_path.is_file():
@@ -292,9 +334,45 @@ class BundleManager:
         except Exception as exc:
             return self._fail(f"corrupt_manifest: {exc}")
 
+        if freeze_path.is_file() and (enforce_trust or pinned_sha or trusted_entry is not None):
+            actual_canon_sha = canonical_freeze_sha256(manifest)
+            if manifest.get("freeze_manifest_sha256") != actual_canon_sha:
+                return self._fail(
+                    "trusted_freeze_mismatch: freeze_manifest internal canonical digest mismatch"
+                )
+            freeze_file_sha = sha256_file(freeze_path)
+            if pinned_sha:
+                if pinned_sha not in (freeze_file_sha, actual_canon_sha):
+                    return self._fail(
+                        f"trusted_freeze_mismatch: expected {pinned_sha[:12]} "
+                        f"got file={freeze_file_sha[:12]} canon={actual_canon_sha[:12]}"
+                    )
+            elif trusted_entry is not None:
+                exp_file_sha = trusted_entry.get("freeze_manifest_file_sha256", "")
+                exp_canon_sha = trusted_entry.get("freeze_manifest_sha256", "")
+                if freeze_file_sha != exp_file_sha or actual_canon_sha != exp_canon_sha:
+                    return self._fail(
+                        f"trusted_freeze_mismatch: '{chosen_version}' freeze_manifest "
+                        "does not match committed trust root"
+                    )
+            self.trusted_root_verified = True
+
         artifacts = manifest.get("artifacts", {})
         if not isinstance(artifacts, dict) or not artifacts:
             return self._fail("corrupt_manifest: missing 'artifacts' SHA-256 map")
+
+        if freeze_path.is_file() and bundle_manifest_path.is_file():
+            try:
+                bm_artifacts = json.loads(bundle_manifest_path.read_text(encoding="utf-8")).get(
+                    "artifacts"
+                )
+            except Exception as exc:
+                return self._fail(f"corrupt_manifest: {exc}")
+            if bm_artifacts != artifacts:
+                return self._fail(
+                    "bundle_freeze_manifest_mismatch: bundle_manifest artifacts "
+                    "differ from freeze_manifest"
+                )
 
         for fname in REQUIRED_BUNDLE_FILES:
             if fname not in artifacts:
@@ -389,6 +467,8 @@ class BundleManager:
             store=None,
             bank_cfg=self.bank_cfg,
             policy_cfg=self.policy_cfg,
+            trusted_bundles=self.trusted_bundles,
+            require_trusted_root=self.require_trusted_root,
         )
         if not candidate.load(version=target_version):
             raise RuntimeError(
@@ -421,6 +501,7 @@ class BundleManager:
             "policy_version": str(self.policy_spec.get("policy_version", "unknown")),
             "storage_backend": "local" if self.store is not None else "none",
             "bundle_sha256_verified": self.bundle_sha256_verified,
+            "trusted_root_verified": self.trusted_root_verified,
             "runtime_verified": self.runtime_verified,
         }
 
@@ -709,7 +790,15 @@ class MockBundle(BundleManager):
             "handling_time_seconds": self.policy_cfg.policy.workload.fixed_handling_seconds,
         }
 
-    def load(self, version: str | None = None, *, bundle_dir: Path | None = None) -> bool:
+    def load(
+        self,
+        version: str | None = None,
+        *,
+        bundle_dir: Path | None = None,
+        expected_freeze_sha256: str | None = None,
+        require_trusted_root: bool | None = None,
+    ) -> bool:
+        del version, bundle_dir, expected_freeze_sha256, require_trusted_root
         return self.ready
 
     def _score_valid_dataframe(self, valid_df: pd.DataFrame) -> dict[str, Any]:
