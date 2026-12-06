@@ -86,6 +86,7 @@ class LocalSQLiteStore:
                     is_active INTEGER NOT NULL,
                     sha256_manifest TEXT NOT NULL,
                     rollback_reason TEXT NOT NULL,
+                    activated_by TEXT NOT NULL DEFAULT 'system',
                     updated_at TEXT NOT NULL
                 );
                 """
@@ -97,6 +98,14 @@ class LocalSQLiteStore:
                 conn.execute(
                     "ALTER TABLE drift_reports ADD COLUMN layer1_json TEXT NOT NULL DEFAULT '{}'"
                 )
+            reg_cols = {
+                row["name"] for row in conn.execute("PRAGMA table_info(bundle_registry)").fetchall()
+            }
+            if "activated_by" not in reg_cols:
+                conn.execute(
+                    "ALTER TABLE bundle_registry "
+                    "ADD COLUMN activated_by TEXT NOT NULL DEFAULT 'system'"
+                )
             cur = conn.execute(
                 "SELECT version FROM bundle_registry WHERE is_active = 1 LIMIT 1"
             ).fetchone()
@@ -105,10 +114,10 @@ class LocalSQLiteStore:
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO bundle_registry
-                    (version, is_active, sha256_manifest, rollback_reason, updated_at)
-                    VALUES (?, 1, ?, ?, ?)
+                    (version, is_active, sha256_manifest, rollback_reason, activated_by, updated_at)
+                    VALUES (?, 1, ?, ?, ?, ?)
                     """,
-                    (self._default_bundle_version, "", "initial_default", now),
+                    (self._default_bundle_version, "", "initial_default", "system", now),
                 )
 
     def log_predictions(self, batch_id: str, rows: list[dict[str, Any]]) -> None:
@@ -281,6 +290,7 @@ class LocalSQLiteStore:
         reason: str,
         *,
         sha256_manifest: str = "",
+        activated_by: str = "system",
     ) -> None:
         """Activate `version` atomically inside a SQLite transaction."""
         now = datetime.now(UTC).isoformat()
@@ -289,8 +299,8 @@ class LocalSQLiteStore:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO bundle_registry
-                (version, is_active, sha256_manifest, rollback_reason, updated_at)
-                VALUES (?, 1, ?, ?, ?)
+                (version, is_active, sha256_manifest, rollback_reason, activated_by, updated_at)
+                VALUES (?, 1, ?, ?, ?, ?)
                 """,
-                (version, sha256_manifest, reason, now),
+                (version, sha256_manifest, reason, activated_by, now),
             )

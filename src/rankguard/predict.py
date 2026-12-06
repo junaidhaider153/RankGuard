@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import re
 import sys
 import time
 import uuid
@@ -38,6 +39,7 @@ from rankguard.unsupervised import score_anomalies
 from rankguard.validation import validate_inference_records
 
 DEFAULT_BUNDLES_ROOT = Path("artifacts")
+BUNDLE_VERSION_RE = re.compile(r"^v\d+\.\d+\.\d+$")
 
 REQUIRED_BUNDLE_FILES: tuple[str, ...] = (
     "clf_pipeline.joblib",
@@ -250,6 +252,17 @@ class BundleManager:
         self.status_reason = reason
         return False
 
+    def _resolve_bundle_dir(self, version: str) -> Path:
+        if not BUNDLE_VERSION_RE.fullmatch(version):
+            raise ValueError(
+                f"invalid_bundle_version: '{version}' must match ^v\\d+\\.\\d+\\.\\d+$"
+            )
+        root_resolved = self.bundles_root.resolve()
+        candidate = (root_resolved / version).resolve()
+        if candidate == root_resolved or not candidate.is_relative_to(root_resolved):
+            raise ValueError(f"path_traversal_rejected: '{version}' escapes bundles_root")
+        return candidate
+
     def load(self, version: str | None = None, *, bundle_dir: Path | None = None) -> bool:
         """Load and verify SHA-256 checksums, runtime versions, and joblib artifacts."""
         chosen_version = version or (
@@ -257,7 +270,14 @@ class BundleManager:
             if self.store is not None
             else f"v{self.bank_cfg.project.version}"
         )
-        target_dir = bundle_dir or (self.bundles_root / chosen_version)
+        if bundle_dir is None:
+            try:
+                target_dir = self._resolve_bundle_dir(chosen_version)
+            except ValueError as exc:
+                self.active_version = chosen_version
+                return self._fail(str(exc))
+        else:
+            target_dir = bundle_dir
         self.active_version = chosen_version
 
         freeze_path = target_dir / "freeze_manifest.json"
@@ -348,8 +368,22 @@ class BundleManager:
         self.status_reason = "ready"
         return True
 
-    def rollback(self, target_version: str, reason: str) -> bool:
-        """Verify target bundle integrity first, then switch active version pointer."""
+    def rollback(
+        self,
+        target_version: str,
+        reason: str,
+        *,
+        activated_by: str = "system",
+        require_freeze: bool = True,
+    ) -> bool:
+        """Verify target freeze manifest + bundle integrity, then switch active pointer."""
+        target_dir = self._resolve_bundle_dir(target_version)
+        if require_freeze:
+            freeze_p = target_dir / "freeze_manifest.json"
+            if not freeze_p.is_file():
+                raise RuntimeError(
+                    f"Rollback aborted: bundle '{target_version}' lacks freeze_manifest.json."
+                )
         candidate = BundleManager(
             bundles_root=self.bundles_root,
             store=None,
@@ -365,9 +399,8 @@ class BundleManager:
             self.store.set_active_bundle_version(
                 target_version,
                 reason,
-                sha256_manifest=sha256_file(
-                    self.bundles_root / target_version / "bundle_manifest.json"
-                ),
+                sha256_manifest=sha256_file(target_dir / "bundle_manifest.json"),
+                activated_by=activated_by,
             )
         return self.load(version=target_version)
 

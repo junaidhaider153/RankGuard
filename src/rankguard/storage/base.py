@@ -38,6 +38,7 @@ class TelemetryStore(Protocol):
         reason: str,
         *,
         sha256_manifest: str = "",
+        activated_by: str = "system",
     ) -> None:
         """Atomically update the active bundle version pointer with an audit reason."""
         ...

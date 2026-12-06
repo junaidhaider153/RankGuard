@@ -153,7 +153,9 @@ def test_corrupt_missing_and_runtime_mismatch_return_503(tmp_path) -> None:
 
 
 @pytest.mark.needs_data
-def test_cli_score_batch_errors_and_rollback_to_prior_bundle(tmp_path) -> None:
+def test_cli_score_batch_errors_and_rollback_to_prior_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     cfg, pol_cfg = load_configs()
     recs = _sample_records(12)
     recs[2]["age"] = "forty"  # bad type in one row only
@@ -194,24 +196,128 @@ def test_cli_score_batch_errors_and_rollback_to_prior_bundle(tmp_path) -> None:
     client = TestClient(create_app(manager=mgr))
     assert client.get("/health").json()["model_version"] == "v1.0.0"
 
+    monkeypatch.setenv("RANKGUARD_ADMIN_TOKEN", "s05-secret-token")
+    headers = {
+        "Authorization": "Bearer s05-secret-token",
+        "X-Admin-Actor": "release-lead",
+    }
     rb_resp = client.post(
         "/bundles/activate",
         json={"version": "v0.9.0", "reason": "canary_regression"},
+        headers=headers,
     )
     assert rb_resp.status_code == 200
     assert rb_resp.json()["model_version"] == "v0.9.0"
     assert client.get("/health").json()["model_version"] == "v0.9.0"
     assert store.get_active_bundle_version() == "v0.9.0"
 
+    # Verify actor audit recorded in bundle_registry
+    with store._connect() as conn:
+        row = conn.execute(
+            "SELECT activated_by, rollback_reason FROM bundle_registry WHERE version='v0.9.0'"
+        ).fetchone()
+    assert row is not None
+    assert row["activated_by"] == "release-lead"
+    assert row["rollback_reason"] == "canary_regression"
+
     # Restore v1.0.0 cleanly
     assert (
         client.post(
             "/bundles/activate",
             json={"version": "v1.0.0", "reason": "restore"},
+            headers=headers,
         ).status_code
         == 200
     )
     assert client.get("/health").json()["model_version"] == "v1.0.0"
+
+
+@pytest.mark.needs_data
+def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg, pol_cfg = load_configs()
+    bundles_copy = tmp_path / "bundles"
+    shutil.copytree(get_repo_root() / "artifacts" / "v1.0.0", bundles_copy / "v1.0.0")
+    shutil.copytree(get_repo_root() / "artifacts" / "v0.9.0", bundles_copy / "v0.9.0")
+    # Unfrozen bundle v0.8.0 (missing freeze_manifest.json)
+    shutil.copytree(bundles_copy / "v0.9.0", bundles_copy / "v0.8.0")
+    (bundles_copy / "v0.8.0" / "freeze_manifest.json").unlink()
+
+    store = LocalSQLiteStore(db_path=tmp_path / "sec.db", default_bundle_version="v1.0.0")
+    mgr = BundleManager(bundles_root=bundles_copy, store=store, bank_cfg=cfg, policy_cfg=pol_cfg)
+    assert mgr.load() is True
+
+    client = TestClient(create_app(manager=mgr, activate_rate_limit=12))
+
+    # 1. Unset token -> 404 (disabled by default)
+    monkeypatch.delenv("RANKGUARD_ADMIN_TOKEN", raising=False)
+    assert client.post("/bundles/activate", json={"version": "v0.9.0"}).status_code == 404
+
+    # 2. Serverless mode -> 404 even with token
+    monkeypatch.setenv("RANKGUARD_ADMIN_TOKEN", "strong-admin-token")
+    monkeypatch.setenv("VERCEL", "1")
+    assert (
+        client.post(
+            "/bundles/activate",
+            json={"version": "v0.9.0"},
+            headers={"Authorization": "Bearer strong-admin-token"},
+        ).status_code
+        == 404
+    )
+    monkeypatch.delenv("VERCEL", raising=False)
+
+    # 3. Missing header -> 401; wrong token -> 403
+    assert client.post("/bundles/activate", json={"version": "v0.9.0"}).status_code == 401
+    assert (
+        client.post(
+            "/bundles/activate",
+            json={"version": "v0.9.0"},
+            headers={"Authorization": "Bearer wrong-token"},
+        ).status_code
+        == 403
+    )
+
+    good_headers = {"Authorization": "Bearer strong-admin-token"}
+
+    # 4. Path traversal & invalid version payloads -> 422
+    for bad_ver in (
+        "../art_copy/v1.0.0",
+        r"..\v0.9.0",
+        "D:/RankGuard/artifacts/v1.0.0",
+        "..%2fv1.0.0",
+        "v1.0",
+    ):
+        resp = client.post("/bundles/activate", json={"version": bad_ver}, headers=good_headers)
+        assert resp.status_code == 422, f"Expected 422 for {bad_ver!r}, got {resp.status_code}"
+        assert mgr.load(version=bad_ver) is False
+
+    # 5. Bundle missing freeze_manifest.json rejected on rollback -> 400
+    assert mgr.load("v1.0.0") is True
+    r_unfrozen = client.post("/bundles/activate", json={"version": "v0.8.0"}, headers=good_headers)
+    assert r_unfrozen.status_code == 400
+    assert "freeze_manifest.json" in r_unfrozen.json()["detail"]
+
+    # 6. Rate limit enforcement -> 429
+    rl_client = TestClient(create_app(manager=mgr, activate_rate_limit=2))
+    assert (
+        rl_client.post(
+            "/bundles/activate", json={"version": "v0.9.0"}, headers=good_headers
+        ).status_code
+        == 200
+    )
+    assert (
+        rl_client.post(
+            "/bundles/activate", json={"version": "v1.0.0"}, headers=good_headers
+        ).status_code
+        == 200
+    )
+    assert (
+        rl_client.post(
+            "/bundles/activate", json={"version": "v0.9.0"}, headers=good_headers
+        ).status_code
+        == 429
+    )
 
 
 @pytest.mark.needs_data

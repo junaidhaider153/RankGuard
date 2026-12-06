@@ -228,8 +228,8 @@ def rollback(
     store = get_telemetry_store()
     mgr = BundleManager(store=store)
     try:
-        ok = mgr.rollback(to_version, reason)
-    except RuntimeError as exc:
+        ok = mgr.rollback(to_version, reason, activated_by="cli")
+    except (RuntimeError, ValueError) as exc:
         typer.secho(f"ERROR: {exc}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1) from exc
     if not ok:
