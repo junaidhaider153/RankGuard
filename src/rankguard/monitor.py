@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -12,7 +11,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from rankguard.config import BankMarketingConfig, get_repo_root, load_bank_marketing_config
+from rankguard.config import (
+    BankMarketingConfig,
+    get_repo_root,
+    load_bank_marketing_config,
+    write_json_lf,
+)
 from rankguard.evaluate import average_precision, binary_target, brier_score
 from rankguard.policy import evaluate_policy_metrics
 from rankguard.predict import BundleManager
@@ -515,6 +519,5 @@ def replay_natural_drift(
         "formulas": DRIFT_FORMULAS,
     }
     target = output_path or (get_repo_root() / "reports" / "monitoring_replay_report.json")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(target, payload)
     return payload

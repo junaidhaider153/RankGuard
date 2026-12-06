@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
-from rankguard.config import BankMarketingConfig
+from rankguard.config import BankMarketingConfig, write_json_lf
 
 DEFAULT_SPLIT_MANIFEST_PATH = Path("data/manifests/split_manifest.json")
 DEFAULT_FREEZE_MANIFEST_PATH = Path("artifacts/v1.0.0/freeze_manifest.json")
@@ -230,7 +230,7 @@ def write_split_manifest(
                 f"existing hash {existing.manifest_sha256} != {manifest.manifest_sha256}."
             )
         return output_path
-    output_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(output_path, payload)
     return output_path
 
 

@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -208,3 +212,44 @@ def test_cli_score_batch_errors_and_rollback_to_prior_bundle(tmp_path) -> None:
         == 200
     )
     assert client.get("/health").json()["model_version"] == "v1.0.0"
+
+
+@pytest.mark.needs_data
+def test_release_binary_archive_preserves_cross_os_bundle_load(tmp_path: Path) -> None:
+    root = get_repo_root()
+    dist_dir = tmp_path / "dist"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(root / "scripts" / "package_bundle_release.py"),
+            "--version",
+            "v1.0.0",
+            "--output-dir",
+            str(dist_dir),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    archive_p = dist_dir / "rankguard-bundle-v1.0.0.tar.gz"
+    sha_p = dist_dir / "rankguard-bundle-v1.0.0.tar.gz.sha256"
+    assert archive_p.is_file() and sha_p.is_file()
+
+    # Simulate Linux checkout containing committed manifests/checksums + downloaded release binaries
+    sim_artifacts = tmp_path / "artifacts"
+    sim_v1 = sim_artifacts / "v1.0.0"
+    sim_v1.mkdir(parents=True)
+    for manifest_file in (root / "artifacts" / "v1.0.0").glob("*.json"):
+        sim_v1.joinpath(manifest_file.name).write_bytes(manifest_file.read_bytes())
+    sim_v1.joinpath("checksums.sha256").write_bytes(
+        (root / "artifacts" / "v1.0.0" / "checksums.sha256").read_bytes()
+    )
+    with tarfile.open(archive_p, "r:gz") as tf:
+        tf.extractall(sim_artifacts, filter="data")
+
+    mgr = BundleManager(bundles_root=sim_artifacts)
+    assert mgr.load("v1.0.0"), mgr.status_reason
+    payload = mgr.health_payload()
+    assert payload["status"] == "ready"
+    assert payload["bundle_sha256_verified"] is True

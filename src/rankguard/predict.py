@@ -22,6 +22,8 @@ from rankguard.config import (
     PolicyConfig,
     get_repo_root,
     load_configs,
+    write_json_lf,
+    write_text_lf,
 )
 from rankguard.features import (
     extract_categorical_vocab,
@@ -163,16 +165,12 @@ def finalize_bundle_directory(
     bundle_dir.mkdir(parents=True, exist_ok=True)
 
     schema = build_feature_schema(train_df, cfg, variant=variant)
-    (bundle_dir / "feature_schema.json").write_text(
-        json.dumps(schema, indent=2) + "\n", encoding="utf-8"
-    )
+    write_json_lf(bundle_dir / "feature_schema.json", schema)
 
     ref_stats = build_reference_stats(
         train_df, cfg, variant=variant, baseline_metrics=baseline_metrics
     )
-    (bundle_dir / "reference_stats.json").write_text(
-        json.dumps(ref_stats, indent=2) + "\n", encoding="utf-8"
-    )
+    write_json_lf(bundle_dir / "reference_stats.json", ref_stats)
 
     if signal_report is None:
         p3_path = get_repo_root() / "reports" / "phase3_baseline_report.json"
@@ -185,9 +183,7 @@ def finalize_bundle_directory(
             }
         else:
             signal_report = {"status": "not_run"}
-    (bundle_dir / "signal_gate_report.json").write_text(
-        json.dumps(signal_report, indent=2) + "\n", encoding="utf-8"
-    )
+    write_json_lf(bundle_dir / "signal_gate_report.json", signal_report)
 
     artifact_hashes: dict[str, str] = {}
     checksum_lines: list[str] = []
@@ -208,9 +204,9 @@ def finalize_bundle_directory(
         "artifacts": artifact_hashes,
     }
     manifest_path = bundle_dir / "bundle_manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(manifest_path, manifest)
     checksum_lines.append(f"{sha256_file(manifest_path)}  bundle_manifest.json")
-    (bundle_dir / "checksums.sha256").write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
+    write_text_lf(bundle_dir / "checksums.sha256", "\n".join(checksum_lines) + "\n")
     return bundle_dir
 
 
@@ -770,6 +766,5 @@ def benchmark_inference_latency(
         "benchmarks": results,
     }
     out_p = output_path or (get_repo_root() / "reports" / "latency_benchmarks.json")
-    out_p.parent.mkdir(parents=True, exist_ok=True)
-    out_p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    write_json_lf(out_p, payload)
     return payload

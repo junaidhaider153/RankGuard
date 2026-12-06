@@ -21,7 +21,12 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
-from rankguard.config import BankMarketingConfig, get_repo_root, load_bank_marketing_config
+from rankguard.config import (
+    BankMarketingConfig,
+    get_repo_root,
+    load_bank_marketing_config,
+    write_json_lf,
+)
 from rankguard.validation import (
     DEFAULT_FREEZE_MANIFEST_PATH,
     DEFAULT_SPLIT_MANIFEST_PATH,
@@ -237,7 +242,7 @@ def _write_data_manifest(
         "license": cfg.dataset.license,
         "library_versions": collect_library_versions(),
     }
-    manifest_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(manifest_path, payload)
     return manifest_path
 
 
@@ -463,41 +468,31 @@ def load_final_test(
     if record_access:
         now = datetime.now(UTC).isoformat()
         fm_sha = str(freeze_manifest.get("freeze_manifest_sha256", ""))
-        receipt_p.parent.mkdir(parents=True, exist_ok=True)
-        receipt_p.write_text(
-            json.dumps(
-                {
-                    "consumed_utc": now,
-                    "freeze_manifest_sha256": fm_sha,
-                    "rows_loaded": len(df),
-                    "sealed_path": str(resolved_sealed.name),
-                },
-                indent=2,
-            )
-            + "\n",
-            encoding="utf-8",
+        write_json_lf(
+            receipt_p,
+            {
+                "consumed_utc": now,
+                "freeze_manifest_sha256": fm_sha,
+                "rows_loaded": len(df),
+                "sealed_path": str(resolved_sealed.name),
+            },
         )
-        log_p.parent.mkdir(parents=True, exist_ok=True)
-        log_p.write_text(
-            json.dumps(
-                {
-                    "first_access_utc": now,
-                    "access_count": 1,
-                    "status": "started",
-                    "events": [
-                        {
-                            "access_number": 1,
-                            "timestamp_utc": now,
-                            "freeze_manifest_sha256": fm_sha,
-                            "rows_loaded": len(df),
-                            "purpose": "load_final_test",
-                        }
-                    ],
-                },
-                indent=2,
-            )
-            + "\n",
-            encoding="utf-8",
+        write_json_lf(
+            log_p,
+            {
+                "first_access_utc": now,
+                "access_count": 1,
+                "status": "started",
+                "events": [
+                    {
+                        "access_number": 1,
+                        "timestamp_utc": now,
+                        "freeze_manifest_sha256": fm_sha,
+                        "rows_loaded": len(df),
+                        "purpose": "load_final_test",
+                    }
+                ],
+            },
         )
 
     return df

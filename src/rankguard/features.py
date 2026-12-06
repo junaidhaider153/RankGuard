@@ -28,6 +28,7 @@ from rankguard.config import (
     get_git_commit_short,
     get_repo_root,
     load_bank_marketing_config,
+    write_json_lf,
 )
 from rankguard.validation import (
     FeatureContractError,
@@ -1110,8 +1111,7 @@ def run_phase2_ablations_and_leakage_demo(
             float(leak_run["mean_score"]) / max(float(clean_run["mean_score"]), 1e-9), 2
         ),
     }
-    leak_path.parent.mkdir(parents=True, exist_ok=True)
-    leak_path.write_text(json.dumps(leak_payload, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(leak_path, leak_payload)
     return {
         "experiments_csv": str(exp_path),
         "leakage_demo_json": str(leak_path),

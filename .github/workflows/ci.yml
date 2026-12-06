@@ -27,6 +27,9 @@ jobs:
       - name: Repo consistency (configs vs docs, pins, notebooks)
         run: python scripts/check_consistency.py
 
+      - name: Verify frozen artifact manifest checksums on Linux checkout (S-04)
+        run: (cd artifacts/v1.0.0 && sha256sum -c --ignore-missing checksums.sha256)
+
       - name: Verify committed experiments.csv git_commit provenance (S-01)
         run: |
           python -c "
@@ -51,3 +54,37 @@ jobs:
         env:
           STORAGE_BACKEND: local
         run: pytest tests/unit tests/integration -m "not slow and not needs_data and not final_test"
+
+  bundle-smoke:
+    needs: quality
+    runs-on: ubuntu-latest
+    if: ${{ vars.RANKGUARD_BUNDLE_ASSET_URL != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: ".python-version"
+          cache: "pip"
+      - name: Install serving dependencies
+        run: |
+          pip install -r requirements-serve.txt
+          pip install --no-deps -e .
+      - name: Download release bundle binaries & verify full SHA-256 (S-04)
+        env:
+          ASSET_URL: ${{ vars.RANKGUARD_BUNDLE_ASSET_URL }}
+          ASSET_SHA256: ${{ vars.RANKGUARD_BUNDLE_ASSET_SHA256 }}
+        run: |
+          curl -fSL "$ASSET_URL" -o bundle.tar.gz
+          if [ -n "$ASSET_SHA256" ]; then echo "$ASSET_SHA256  bundle.tar.gz" | sha256sum -c -; fi
+          tar -xzf bundle.tar.gz -C artifacts
+          (cd artifacts/v1.0.0 && sha256sum -c checksums.sha256)
+      - name: Load verified v1.0.0 bundle in BundleManager
+        run: |
+          python -c "
+          from rankguard.predict import BundleManager
+          mgr = BundleManager()
+          assert mgr.load('v1.0.0'), mgr.status_reason
+          payload = mgr.health_payload()
+          assert payload['status'] == 'ready' and payload['bundle_sha256_verified'] is True
+          print('CI bundle-smoke ready:', payload)
+          "

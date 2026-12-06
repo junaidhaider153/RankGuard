@@ -24,7 +24,12 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OrdinalEncoder
 
-from rankguard.config import BankMarketingConfig, get_repo_root, load_bank_marketing_config
+from rankguard.config import (
+    BankMarketingConfig,
+    get_repo_root,
+    load_bank_marketing_config,
+    write_json_lf,
+)
 from rankguard.features import (
     CUSTOMER_COLUMNS,
     PdaysSentinelTransformer,
@@ -151,8 +156,7 @@ def generate_data_quality_report(
         },
         "cross_field_warnings": cross_field["rules"],
     }
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    target_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(target_path, report)
     return report
 
 
@@ -675,7 +679,7 @@ def generate_phase2_charts(
         "lowers AUC to ~0.68-0.76.",
     )
 
-    (out_dir / "captions.json").write_text(json.dumps(captions, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(out_dir / "captions.json", captions)
     return captions
 
 
@@ -719,6 +723,5 @@ def run_phase2_audit_and_shift(
         "comparison_with_preview": preview_cmp,
         "charts_generated": captions,
     }
-    shift_path.parent.mkdir(parents=True, exist_ok=True)
-    shift_path.write_text(json.dumps(shift_payload, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(shift_path, shift_payload)
     return shift_payload

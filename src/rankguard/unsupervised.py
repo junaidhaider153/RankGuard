@@ -22,7 +22,12 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.pipeline import Pipeline
 
-from rankguard.config import BankMarketingConfig, get_repo_root, load_bank_marketing_config
+from rankguard.config import (
+    BankMarketingConfig,
+    get_repo_root,
+    load_bank_marketing_config,
+    write_json_lf,
+)
 from rankguard.evaluate import average_precision, binary_target
 from rankguard.features import (
     build_hgb_pipeline,
@@ -525,7 +530,7 @@ def run_unsupervised_lab(
     for item in new_items:
         if item["file"] not in existing:
             captions.append(item)
-    captions_path.write_text(json.dumps(captions, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(captions_path, captions)
 
     return {
         "scope": "development_rows_[0,32950)_only",

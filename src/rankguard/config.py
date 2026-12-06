@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -492,6 +493,19 @@ def get_git_commit_short(
         f"Git commit provenance unavailable in '{resolved}': {err_msg}. "
         "Initialize git and commit, or set RANKGUARD_ALLOW_NO_GIT=1 only for non-git sandboxes."
     )
+
+
+def write_text_lf(path: Path, text: str) -> Path:
+    """Write UTF-8 text strictly with Unix LF line endings across all OSes (S-04)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text.replace("\r\n", "\n"))
+    return path
+
+
+def write_json_lf(path: Path, payload: Any, *, indent: int = 2) -> Path:
+    """Serialize JSON with trailing newline and strict Unix LF endings (S-04)."""
+    return write_text_lf(path, json.dumps(payload, indent=indent) + "\n")
 
 
 def _load_yaml_dict(path: Path) -> dict[str, object]:

@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from rankguard.config import get_repo_root
+from rankguard.config import get_repo_root, write_json_lf
 from rankguard.validation import (
     DEFAULT_FREEZE_MANIFEST_PATH,
     FinalTestLockError,
@@ -175,6 +175,5 @@ def compute_release_decision(
 
     result = evaluate_release_gates_from_dicts(final_metrics, freeze_manifest)
     out_p = output_path or (root / DEFAULT_RELEASE_DECISION_PATH)
-    out_p.parent.mkdir(parents=True, exist_ok=True)
-    out_p.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(out_p, result)
     return result

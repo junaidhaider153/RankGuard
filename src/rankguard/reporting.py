@@ -25,6 +25,7 @@ from rankguard.config import (
     get_repo_root,
     load_bank_marketing_config,
     load_configs,
+    write_json_lf,
 )
 from rankguard.data import DEFAULT_DATA_MANIFEST_PATH, load_final_test
 from rankguard.evaluate import average_precision, binary_target, classification_metrics
@@ -515,8 +516,7 @@ def run_dev_error_analysis(
         "proxy_review": proxy,
     }
     target = output_path or (get_repo_root() / DEFAULT_DEV_ERROR_REPORT_PATH)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(target, payload)
     return payload
 
 
@@ -679,8 +679,7 @@ def create_freeze_manifest(
         {k: v for k, v in manifest.items() if k != "freeze_manifest_sha256"}
     )
 
-    out_p.parent.mkdir(parents=True, exist_ok=True)
-    out_p.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(out_p, manifest)
     return manifest
 
 
@@ -711,8 +710,7 @@ def _record_final_test_access(
             "purpose": purpose,
         }
     )
-    access_log_path.parent.mkdir(parents=True, exist_ok=True)
-    access_log_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(access_log_path, existing)
     return existing
 
 
@@ -914,6 +912,5 @@ def evaluate_frozen_final_test(
         "error_examples": error_examples,
     }
     target = output_path or (root / DEFAULT_FINAL_METRICS_PATH)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(target, payload)
     return payload

@@ -17,7 +17,12 @@ import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
 from sklearn.frozen import FrozenEstimator
 
-from rankguard.config import BankMarketingConfig, get_repo_root, load_bank_marketing_config
+from rankguard.config import (
+    BankMarketingConfig,
+    get_repo_root,
+    load_bank_marketing_config,
+    write_json_lf,
+)
 from rankguard.evaluate import binary_target, classification_metrics
 from rankguard.features import resolve_feature_columns
 from rankguard.train import build_candidate_pipeline
@@ -270,7 +275,7 @@ def run_calibration_and_save(
     }
     if item["file"] not in {c["file"] for c in captions}:
         captions.append(item)
-        captions_path.write_text(json.dumps(captions, indent=2) + "\n", encoding="utf-8")
+        write_json_lf(captions_path, captions)
 
     clf_path = art_dir / "clf_pipeline.joblib"
     cal_path = art_dir / "calibrator.joblib"

@@ -33,6 +33,7 @@ from rankguard.config import (
     get_git_commit_short,
     get_repo_root,
     load_bank_marketing_config,
+    write_json_lf,
 )
 from rankguard.evaluate import (
     average_precision,
@@ -649,7 +650,7 @@ def compute_capacity_and_learning_curves(
     for item in new_captions:
         if item["file"] not in existing_files:
             captions.append(item)
-    captions_path.write_text(json.dumps(captions, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(captions_path, captions)
 
     return {
         "variant": variant,
@@ -841,8 +842,7 @@ def run_phase3_baselines_and_signal_gate(
         },
         "curves": curves,
     }
-    out_report.parent.mkdir(parents=True, exist_ok=True)
-    out_report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(out_report, report)
     return report
 
 

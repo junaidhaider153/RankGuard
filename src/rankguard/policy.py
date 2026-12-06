@@ -16,7 +16,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from rankguard.config import BankMarketingConfig, PolicyConfig, get_repo_root, load_configs
+from rankguard.config import (
+    BankMarketingConfig,
+    PolicyConfig,
+    get_repo_root,
+    load_configs,
+    write_json_lf,
+)
 from rankguard.evaluate import binary_target
 from rankguard.validation import assert_no_final_test_rows
 
@@ -357,7 +363,7 @@ def write_policy_artifact(
             "expose_zero_selection_warning": p.small_batch_rule.expose_zero_selection_warning,
         },
     }
-    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_json_lf(target, payload)
     return target
 
 
@@ -495,7 +501,7 @@ def evaluate_policy_on_policy_validation(
     }
     if item["file"] not in {c["file"] for c in captions}:
         captions.append(item)
-        captions_path.write_text(json.dumps(captions, indent=2) + "\n", encoding="utf-8")
+        write_json_lf(captions_path, captions)
 
     return {
         "provenance": provenance,

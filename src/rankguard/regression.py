@@ -30,6 +30,7 @@ from rankguard.config import (
     PolicyConfig,
     get_repo_root,
     load_configs,
+    write_json_lf,
 )
 from rankguard.features import (
     build_hgb_pipeline,
@@ -350,7 +351,7 @@ def run_regression_lab(
     }
     if item["file"] not in {c["file"] for c in captions}:
         captions.append(item)
-        captions_path.write_text(json.dumps(captions, indent=2) + "\n", encoding="utf-8")
+        write_json_lf(captions_path, captions)
 
     reg_path = art_dir / "reg_pipeline.joblib"
     joblib.dump(winner_model, reg_path)
@@ -365,9 +366,7 @@ def run_regression_lab(
         "duan_smear_factor_fit_on_train": round(duan_factor, 6),
         "retransformation_bias_explanation": RETRANSFORMATION_BIAS_EXPLANATION,
     }
-    (art_dir / "reg_metadata.json").write_text(
-        json.dumps(reg_meta, indent=2) + "\n", encoding="utf-8"
-    )
+    write_json_lf(art_dir / "reg_metadata.json", reg_meta)
 
     return {
         "scope": "train_[0,24712)_to_policy_validation_[28831,32950)_calibration_unused",

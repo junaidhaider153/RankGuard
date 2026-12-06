@@ -1,0 +1,18 @@
+# Preserve exact frozen bytes in artifact bundles across OSes (S-04)
+artifacts/** -text
+*.joblib binary
+*.pkl binary
+*.parquet binary
+*.png binary
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
+
+# Enforce LF on source, docs, and config files
+*.py text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.txt text eol=lf
+*.sh text eol=lf

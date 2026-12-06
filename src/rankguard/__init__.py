@@ -17,6 +17,7 @@ from rankguard.config import (
     load_bank_marketing_config,
     load_configs,
     load_policy_config,
+    write_json_lf,
 )
 from rankguard.data import acquire_dataset, load_dev_data, load_final_test, load_partition
 from rankguard.evaluate import (
@@ -241,6 +242,7 @@ __all__ = [
     "verify_split_manifest",
     "vocab_coverage",
     "window_table",
+    "write_json_lf",
     "write_policy_artifact",
     "write_split_manifest",
 ]
