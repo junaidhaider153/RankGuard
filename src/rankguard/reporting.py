@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import importlib.metadata
+import io
 import json
 import math
 import time
@@ -51,7 +52,13 @@ from rankguard.policy import (
     random_baseline,
     select_batch,
 )
-from rankguard.predict import BundleManager, MockBundle, collect_runtime_versions, sha256_file
+from rankguard.predict import (
+    BundleManager,
+    MockBundle,
+    collect_runtime_versions,
+    read_and_hash_bytes,
+    sha256_file,
+)
 from rankguard.regression import (
     apply_bias_handling,
     compute_handling_minutes,
@@ -845,13 +852,20 @@ def compute_operational_parity_failures(
     """Compute hard operational/integrity/parity failure count from live verification checks."""
     failures: list[str] = []
 
-    # 1. Artifact SHA-256 verification vs freeze_manifest
+    # 1. Single-read SHA-256 verification vs freeze_manifest (TOCTOU-safe via verified buffer)
     b_dir = manager.bundles_root / manager.active_version
     hash_mismatches: list[str] = []
+    verified_artifact_bytes: dict[str, bytes] = {}
     for fname, expected_sha in freeze_manifest.get("artifacts", {}).items():
         fpath = b_dir / fname
-        if not fpath.is_file() or sha256_file(fpath) != expected_sha:
+        if not fpath.is_file():
             hash_mismatches.append(fname)
+            continue
+        raw_bytes, actual_sha = read_and_hash_bytes(fpath)
+        if actual_sha != expected_sha:
+            hash_mismatches.append(fname)
+        else:
+            verified_artifact_bytes[fname] = raw_bytes
     if hash_mismatches or not manager.ready or not manager.bundle_sha256_verified:
         failures.append(f"artifact_integrity:{hash_mismatches or manager.status_reason}")
 
@@ -869,21 +883,18 @@ def compute_operational_parity_failures(
         }
         for _, r in dev_probe_df.iterrows()
     ]
-    cal_file = b_dir / "calibrator.joblib"
-    reg_file = b_dir / "reg_pipeline.joblib"
-    reg_meta_file = b_dir / "reg_metadata.json"
     independent_disk = (
         not isinstance(manager, MockBundle)
-        and cal_file.is_file()
-        and reg_file.is_file()
-        and reg_meta_file.is_file()
+        and "calibrator.joblib" in verified_artifact_bytes
+        and "reg_pipeline.joblib" in verified_artifact_bytes
+        and "reg_metadata.json" in verified_artifact_bytes
     )
     if independent_disk:
         parity_mode = "independent_offline_vs_fresh_api"
         probe_df = pd.DataFrame(probe_recs)[req_cols]
-        offline_cal = joblib.load(cal_file)
-        offline_reg = joblib.load(reg_file)
-        offline_reg_meta = json.loads(reg_meta_file.read_text(encoding="utf-8"))
+        offline_cal = joblib.load(io.BytesIO(verified_artifact_bytes["calibrator.joblib"]))
+        offline_reg = joblib.load(io.BytesIO(verified_artifact_bytes["reg_pipeline.joblib"]))
+        offline_reg_meta = json.loads(verified_artifact_bytes["reg_metadata.json"].decode("utf-8"))
         offline_probs = [round(float(x), 8) for x in offline_cal.predict_proba(probe_df)[:, 1]]
         offline_durs = [
             round(float(x), 4)

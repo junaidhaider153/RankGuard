@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import io
 import json
 import os
 import re
@@ -66,6 +67,12 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             hasher.update(chunk)
     return hasher.hexdigest()
+
+
+def read_and_hash_bytes(path: Path) -> tuple[bytes, str]:
+    """Read `path` once into memory and return `(raw_bytes, sha256_hex)` to prevent TOCTOU."""
+    raw = path.read_bytes()
+    return raw, hashlib.sha256(raw).hexdigest()
 
 
 def canonical_freeze_sha256(manifest: Mapping[str, Any]) -> str:
@@ -453,7 +460,8 @@ class BundleManager:
             return _err(f"missing_manifest: {manifest_path} not found")
 
         try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_raw, manifest_file_sha = read_and_hash_bytes(manifest_path)
+            manifest = json.loads(manifest_raw.decode("utf-8"))
         except Exception as exc:
             return _err(f"corrupt_manifest: {exc}")
 
@@ -464,7 +472,7 @@ class BundleManager:
                 return _err(
                     "trusted_freeze_mismatch: freeze_manifest internal canonical digest mismatch"
                 )
-            freeze_file_sha = sha256_file(freeze_path)
+            freeze_file_sha = manifest_file_sha
             if pinned_sha:
                 if pinned_sha not in (freeze_file_sha, actual_canon_sha):
                     return _err(
@@ -486,9 +494,19 @@ class BundleManager:
             return _err("corrupt_manifest: missing 'artifacts' SHA-256 map", trust_ok=trusted_ok)
 
         bm_data: dict[str, Any] | None = None
-        if bundle_manifest_path.is_file():
+        bm_file_sha: str | None = None
+        if manifest_path == bundle_manifest_path:
+            if not isinstance(manifest, dict):
+                return _err(
+                    "corrupt_manifest: bundle_manifest must be an object",
+                    trust_ok=trusted_ok,
+                )
+            bm_data = manifest
+            bm_file_sha = manifest_file_sha
+        elif bundle_manifest_path.is_file():
             try:
-                loaded_bm = json.loads(bundle_manifest_path.read_text(encoding="utf-8"))
+                bm_raw, bm_file_sha = read_and_hash_bytes(bundle_manifest_path)
+                loaded_bm = json.loads(bm_raw.decode("utf-8"))
                 if not isinstance(loaded_bm, dict):
                     return _err(
                         "corrupt_manifest: bundle_manifest must be an object",
@@ -525,17 +543,19 @@ class BundleManager:
                     f"missing_artifact_hash: '{fname}' absent from manifest", trust_ok=trusted_ok
                 )
 
+        verified_bytes: dict[str, bytes] = {}
         for fname, expected_sha in artifacts.items():
             fpath = target_dir / fname
             if not fpath.is_file():
                 return _err(f"missing_artifact: {fpath} not found", trust_ok=trusted_ok)
-            actual_sha = sha256_file(fpath)
+            raw_bytes, actual_sha = read_and_hash_bytes(fpath)
             if actual_sha != expected_sha:
                 return _err(
                     f"checksum_mismatch: {fname} expected {expected_sha[:12]} "
                     f"got {actual_sha[:12]}",
                     trust_ok=trusted_ok,
                 )
+            verified_bytes[fname] = raw_bytes
 
         if self.bank_cfg.bundle.verify_runtime_versions:
             recorded: dict[str, Any] = dict(
@@ -561,20 +581,14 @@ class BundleManager:
                 )
 
         try:
-            feature_schema = json.loads(
-                (target_dir / "feature_schema.json").read_text(encoding="utf-8")
-            )
-            policy_spec = json.loads((target_dir / "policy.json").read_text(encoding="utf-8"))
-            reg_metadata = json.loads(
-                (target_dir / "reg_metadata.json").read_text(encoding="utf-8")
-            )
-            reference_stats = json.loads(
-                (target_dir / "reference_stats.json").read_text(encoding="utf-8")
-            )
-            clf_pipeline = joblib.load(target_dir / "clf_pipeline.joblib")
-            calibrator = joblib.load(target_dir / "calibrator.joblib")
-            reg_pipeline = joblib.load(target_dir / "reg_pipeline.joblib")
-            anomaly_detector = joblib.load(target_dir / "anomaly_detector.joblib")
+            feature_schema = json.loads(verified_bytes["feature_schema.json"].decode("utf-8"))
+            policy_spec = json.loads(verified_bytes["policy.json"].decode("utf-8"))
+            reg_metadata = json.loads(verified_bytes["reg_metadata.json"].decode("utf-8"))
+            reference_stats = json.loads(verified_bytes["reference_stats.json"].decode("utf-8"))
+            clf_pipeline = joblib.load(io.BytesIO(verified_bytes["clf_pipeline.joblib"]))
+            calibrator = joblib.load(io.BytesIO(verified_bytes["calibrator.joblib"]))
+            reg_pipeline = joblib.load(io.BytesIO(verified_bytes["reg_pipeline.joblib"]))
+            anomaly_detector = joblib.load(io.BytesIO(verified_bytes["anomaly_detector.joblib"]))
         except Exception as exc:
             return _err(
                 f"corrupt_artifact: failed loading bundle files ({exc})",
@@ -593,11 +607,7 @@ class BundleManager:
             col: set(levels)
             for col, levels in feature_schema.get("categorical_vocabularies", {}).items()
         }
-        bm_hash = (
-            sha256_file(bundle_manifest_path)
-            if bundle_manifest_path.is_file()
-            else sha256_file(manifest_path)
-        )
+        bm_hash = bm_file_sha if bm_file_sha is not None else manifest_file_sha
         snapshot = LoadedBundle(
             active_version=chosen_version,
             model_version=model_version,

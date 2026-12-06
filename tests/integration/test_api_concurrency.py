@@ -184,3 +184,49 @@ def test_concurrent_predict_batch_and_50_rollbacks_no_mixed_version(tmp_path: Pa
 
     assert not errors, f"Concurrency errors detected: {errors}"
     assert all(c >= 10 for c in counts)
+
+
+@pytest.mark.req("SVC-011")
+def test_p13_bundle_load_is_single_read_bytesio_toctou_safe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P1-3: Bundle load reads each artifact once, hashes in RAM, and unpickles via BytesIO."""
+    import io
+
+    from rankguard import predict as rg_predict
+
+    root = get_repo_root()
+    bundles_copy = tmp_path / "artifacts"
+    shutil.copytree(root / "artifacts" / "v1.0.2", bundles_copy / "v1.0.2")
+
+    read_counts: dict[str, int] = {}
+    orig_read_hash = rg_predict.read_and_hash_bytes
+    orig_joblib_load = joblib.load
+    joblib_sources: list[type[Any]] = []
+
+    def _counting_read_hash(path: Path) -> tuple[bytes, str]:
+        read_counts[path.name] = read_counts.get(path.name, 0) + 1
+        return orig_read_hash(path)
+
+    def _inspecting_joblib_load(src: Any, *args: Any, **kwargs: Any) -> Any:
+        joblib_sources.append(type(src))
+        # Simulate attacker corrupting disk bytes right before joblib.load runs:
+        # BytesIO already holds verified buffer so load succeeds cleanly.
+        (bundles_copy / "v1.0.2" / "calibrator.joblib").write_bytes(b"corrupted-after-check")
+        return orig_joblib_load(src, *args, **kwargs)
+
+    monkeypatch.setattr(rg_predict, "read_and_hash_bytes", _counting_read_hash)
+    monkeypatch.setattr(rg_predict.joblib, "load", _inspecting_joblib_load)
+
+    cfg, pol_cfg = load_configs()
+    mgr = BundleManager(bundles_root=bundles_copy, bank_cfg=cfg, policy_cfg=pol_cfg)
+    assert mgr.load("v1.0.2") is True, mgr.status_reason
+
+    # Every manifest & verified artifact was read from disk at most once (zero second read)
+    assert read_counts["freeze_manifest.json"] == 1
+    assert read_counts["bundle_manifest.json"] == 1
+    assert read_counts["calibrator.joblib"] == 1
+    assert read_counts["clf_pipeline.joblib"] == 1
+    # All 4 binary unpickles came from in-memory io.BytesIO buffers, not disk Paths
+    assert len(joblib_sources) == 4
+    assert all(issubclass(src_t, io.BytesIO) for src_t in joblib_sources)
