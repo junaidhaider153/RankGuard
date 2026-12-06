@@ -18,6 +18,8 @@ from rankguard.config import BankMarketingConfig, write_json_lf
 
 DEFAULT_SPLIT_MANIFEST_PATH = Path("data/manifests/split_manifest.json")
 DEFAULT_FREEZE_MANIFEST_PATH = Path("artifacts/v1.0.0/freeze_manifest.json")
+MAX_RECORD_ID = 2**63 - 1
+MAX_CATEGORICAL_LENGTH = 64
 
 ErrorCode = Literal[
     "missing_field",
@@ -409,9 +411,7 @@ def validate_inference_records(
         rid_error: ValidationIssue | None = None
         if _is_missing_scalar(raw_rid):
             parsed_rid = idx
-        elif isinstance(raw_rid, (bool, np.bool_)) or not isinstance(
-            raw_rid, (int, float, np.integer, np.floating, numbers.Real)
-        ):
+        elif isinstance(raw_rid, (bool, np.bool_)):
             rid_error = ValidationIssue(
                 row_index=idx,
                 record_id=None,
@@ -419,25 +419,55 @@ def validate_inference_records(
                 code="invalid_type",
                 message=f"record_id must be an integer, got {raw_rid!r}.",
             )
-        elif isinstance(raw_rid, (float, np.floating)) and (
-            not math.isfinite(float(raw_rid)) or not float(raw_rid).is_integer()
-        ):
+        elif isinstance(raw_rid, (int, np.integer)):
+            parsed_rid = int(raw_rid)
+        elif isinstance(raw_rid, (float, np.floating, numbers.Real)):
+            try:
+                f_rid = float(raw_rid)
+            except OverflowError:
+                rid_error = ValidationIssue(
+                    row_index=idx,
+                    record_id=None,
+                    field="record_id",
+                    code="out_of_range",
+                    message=f"record_id must be <= {MAX_RECORD_ID}.",
+                )
+            else:
+                if not math.isfinite(f_rid) or not f_rid.is_integer():
+                    rid_error = ValidationIssue(
+                        row_index=idx,
+                        record_id=None,
+                        field="record_id",
+                        code="invalid_type",
+                        message=f"record_id must be a finite integer, got {raw_rid!r}.",
+                    )
+                elif f_rid < 0 or f_rid > float(MAX_RECORD_ID):
+                    rid_error = ValidationIssue(
+                        row_index=idx,
+                        record_id=None,
+                        field="record_id",
+                        code="out_of_range",
+                        message=f"record_id must be in [0, {MAX_RECORD_ID}].",
+                    )
+                else:
+                    parsed_rid = int(f_rid)
+        else:
             rid_error = ValidationIssue(
                 row_index=idx,
                 record_id=None,
                 field="record_id",
                 code="invalid_type",
-                message=f"record_id must be a finite integer, got {raw_rid!r}.",
+                message=f"record_id must be an integer, got {raw_rid!r}.",
             )
-        else:
-            parsed_rid = int(float(raw_rid))
-            if parsed_rid < 0:
+
+        if rid_error is None and parsed_rid is not None:
+            if parsed_rid < 0 or parsed_rid > MAX_RECORD_ID:
                 rid_error = ValidationIssue(
                     row_index=idx,
-                    record_id=parsed_rid,
+                    record_id=None,
                     field="record_id",
                     code="out_of_range",
-                    message=f"record_id must be >= 0, got {parsed_rid}.",
+                    message=f"record_id must be in [0, {MAX_RECORD_ID}], got {parsed_rid}.",
                 )
             elif parsed_rid in seen_record_ids:
                 rid_error = ValidationIssue(
@@ -510,7 +540,19 @@ def validate_inference_records(
                         )
                     )
                     continue
-                fval = float(val)
+                try:
+                    fval = float(val)
+                except OverflowError:
+                    row_issues.append(
+                        ValidationIssue(
+                            row_index=idx,
+                            record_id=parsed_rid,
+                            field=col,
+                            code="out_of_range",
+                            message=f"Field '{col}' exceeds finite float range.",
+                        )
+                    )
+                    continue
                 if not math.isfinite(fval):
                     row_issues.append(
                         ValidationIssue(
@@ -545,6 +587,20 @@ def validate_inference_records(
                             field=col,
                             code="invalid_type",
                             message=f"Categorical field '{col}' expected string, got {val!r}.",
+                        )
+                    )
+                    continue
+                if len(val) > MAX_CATEGORICAL_LENGTH:
+                    row_issues.append(
+                        ValidationIssue(
+                            row_index=idx,
+                            record_id=parsed_rid,
+                            field=col,
+                            code="out_of_range",
+                            message=(
+                                f"Categorical field '{col}' length {len(val)} "
+                                f"exceeds maximum {MAX_CATEGORICAL_LENGTH}."
+                            ),
                         )
                     )
                     continue

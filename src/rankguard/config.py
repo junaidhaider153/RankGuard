@@ -445,6 +445,8 @@ class ServiceLimitsConfig(StrictBaseModel):
 
     max_batch_rows: int = Field(gt=0, le=1000)
     capacity_override_range: tuple[float, float]
+    allow_capacity_override: bool = False
+    max_request_body_bytes: int = Field(default=1048576, gt=0)
 
 
 class PolicyConfig(StrictBaseModel):

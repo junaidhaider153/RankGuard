@@ -27,3 +27,5 @@ sensitivity_grid:
 service_limits:
   max_batch_rows: 1000
   capacity_override_range: [0.0, 0.5]
+  allow_capacity_override: false
+  max_request_body_bytes: 1048576
