@@ -302,22 +302,37 @@ def test_activate_bundle_auth_traversal_freeze_and_rate_limit(
     assert r_unfrozen.status_code == 400
     assert "freeze_manifest.json" in r_unfrozen.json()["detail"]
 
-    # 6. Rate limit enforcement -> 429
-    rl_client = TestClient(create_app(manager=mgr, activate_rate_limit=2))
+    # 6. P0-6: Unauthenticated flood must never starve legitimate admin budget
+    rl_app = create_app(manager=mgr, activate_rate_limit=2, auth_fail_rate_limit=10)
+    attacker_c = TestClient(rl_app, client=("10.0.0.1", 50000))
+    for i in range(10):
+        bad_headers = {"Authorization": "Bearer wrong-token"} if i % 2 else {}
+        bad_r = attacker_c.post(
+            "/bundles/activate", json={"version": "v0.9.0"}, headers=bad_headers
+        )
+        assert bad_r.status_code == (403 if i % 2 else 401)
+    # 11th bad attempt from attacker IP hits per-IP auth-failure cap (429)
+    assert attacker_c.post("/bundles/activate", json={"version": "v0.9.0"}).status_code == 429
+
+    # Different IP is unaffected by 10.0.0.1's failure rate limit
+    other_ip_c = TestClient(rl_app, client=("10.0.0.2", 50000))
+    assert other_ip_c.post("/bundles/activate", json={"version": "v0.9.0"}).status_code == 401
+
+    # Legitimate authenticated admin (even from 10.0.0.1) keeps full budget (2 x 200, then 429)
     assert (
-        rl_client.post(
+        attacker_c.post(
             "/bundles/activate", json={"version": "v0.9.0"}, headers=good_headers
         ).status_code
         == 200
     )
     assert (
-        rl_client.post(
+        attacker_c.post(
             "/bundles/activate", json={"version": "v1.0.0"}, headers=good_headers
         ).status_code
         == 200
     )
     assert (
-        rl_client.post(
+        attacker_c.post(
             "/bundles/activate", json={"version": "v0.9.0"}, headers=good_headers
         ).status_code
         == 429

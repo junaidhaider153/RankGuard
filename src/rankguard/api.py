@@ -11,9 +11,9 @@ import hmac
 import logging
 import os
 import time
-from collections import deque
+from collections import defaultdict, deque
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from fastapi import Body, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -133,6 +133,22 @@ class ActivateBundleRequest(BaseModel):
     reason: str = Field(default="manual_rollback", min_length=1)
 
 
+def _consume_sliding_window(
+    attempts: deque[float],
+    *,
+    now: float,
+    window_seconds: float,
+    limit: int,
+) -> bool:
+    """Prune expired entries and record attempt if under `limit`, returning True if allowed."""
+    while attempts and (now - attempts[0]) > window_seconds:
+        attempts.popleft()
+    if len(attempts) >= limit:
+        return False
+    attempts.append(now)
+    return True
+
+
 def create_app(
     manager: BundleManager | None = None,
     *,
@@ -140,6 +156,7 @@ def create_app(
     store: TelemetryStore | None = None,
     activate_rate_limit: int = 10,
     activate_window_seconds: float = 60.0,
+    auth_fail_rate_limit: int = 10,
 ) -> FastAPI:
     """Create a configured FastAPI application backed by a `BundleManager`."""
     if manager is None:
@@ -156,6 +173,7 @@ def create_app(
     )
     app.state.bundle_manager = active_mgr
     activate_attempts: deque[float] = deque()
+    auth_failures_by_ip: dict[str, deque[float]] = defaultdict(deque)
 
     max_body_bytes = int(active_mgr.policy_cfg.service_limits.max_request_body_bytes)
     app.add_middleware(MaxBodySizeMiddleware, max_bytes=max_body_bytes)
@@ -267,6 +285,7 @@ def create_app(
     @app.post("/bundles/activate")
     def activate_bundle(
         req: ActivateBundleRequest,
+        request: Request,
         authorization: str | None = Header(default=None),
         x_admin_actor: str | None = Header(default=None),
     ) -> dict[str, Any]:
@@ -278,23 +297,42 @@ def create_app(
         if is_serverless or not expected_token:
             raise HTTPException(status_code=404, detail="Not Found")
 
-        # Sliding-window rate limit on administrative activations
+        # P0-6: Authenticate first; rate-limit failed attempts per IP without starving admin budget.
         now = time.monotonic()
-        while activate_attempts and (now - activate_attempts[0]) > activate_window_seconds:
-            activate_attempts.popleft()
-        if len(activate_attempts) >= activate_rate_limit:
-            raise HTTPException(status_code=429, detail="Too many bundle activation requests.")
-        activate_attempts.append(now)
+        client_ip = request.client.host if request.client and request.client.host else "unknown"
+
+        def _reject_auth(
+            status_code: int, detail: str, headers: dict[str, str] | None = None
+        ) -> NoReturn:
+            if not _consume_sliding_window(
+                auth_failures_by_ip[client_ip],
+                now=now,
+                window_seconds=activate_window_seconds,
+                limit=auth_fail_rate_limit,
+            ):
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many failed authentication attempts from client IP.",
+                )
+            raise HTTPException(status_code=status_code, detail=detail, headers=headers)
 
         if not authorization or not authorization.startswith("Bearer "):
-            raise HTTPException(
-                status_code=401,
-                detail="Missing or invalid Authorization Bearer token.",
+            _reject_auth(
+                401,
+                "Missing or invalid Authorization Bearer token.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
         supplied_token = authorization.removeprefix("Bearer ").strip()
         if not hmac.compare_digest(supplied_token, expected_token):
-            raise HTTPException(status_code=403, detail="Invalid admin token.")
+            _reject_auth(403, "Invalid admin token.")
+
+        if not _consume_sliding_window(
+            activate_attempts,
+            now=now,
+            window_seconds=activate_window_seconds,
+            limit=activate_rate_limit,
+        ):
+            raise HTTPException(status_code=429, detail="Too many bundle activation requests.")
 
         if not BUNDLE_VERSION_RE.fullmatch(req.version):
             raise HTTPException(
