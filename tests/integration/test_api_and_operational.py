@@ -199,6 +199,33 @@ def test_p16_health_and_503_do_not_leak_filesystem_paths(
     assert "\\" not in h2.text and ":/" not in h2.text
 
 
+@pytest.mark.req("SVC-010")
+@pytest.mark.needs_data
+def test_p18_benchmark_inference_latency_behavior(tmp_path: Path) -> None:
+    """P1-8 / SVC-010: Behaviorally exercise benchmark_inference_latency across 1/100/1000."""
+    from rankguard.predict import benchmark_inference_latency
+
+    cfg, pol_cfg = load_configs()
+    dev_df = load_dev_data(cfg)
+    mgr = BundleManager(
+        bundles_root=get_repo_root() / "artifacts",
+        bank_cfg=cfg,
+        policy_cfg=pol_cfg,
+    )
+    assert mgr.load("v1.0.2"), mgr.status_reason
+
+    out_p = tmp_path / "latency_bench.json"
+    res = benchmark_inference_latency(
+        mgr, dev_df, batch_sizes=(1, 100, 1000), n_repeats=2, output_path=out_p
+    )
+    assert out_p.is_file()
+    assert res["bundle_version"] == "v1.0.2" and res["warmed_up"] is True
+    for bsz_key in ("1", "100", "1000"):
+        b = res["benchmarks"][bsz_key]
+        assert b["model_only_median_ms"] > 0.0
+        assert b["end_to_end_p95_ms"] >= b["end_to_end_median_ms"] > 0.0
+
+
 @pytest.mark.req("SVC-007", "OPS-007")
 @pytest.mark.needs_data
 def test_cli_score_batch_errors_and_rollback_to_prior_bundle(

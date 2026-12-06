@@ -45,7 +45,7 @@ def test_git_commit_provenance_strict_and_fallback(
     assert len(real_sha) >= 7 and real_sha != "uninitialized"
 
 
-@pytest.mark.req("NFR-003", "NFR-007")
+@pytest.mark.req("NFR-007")
 def test_git_commit_provenance_in_extracted_archive_without_git(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

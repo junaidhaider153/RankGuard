@@ -118,7 +118,7 @@ def test_bounded_tuning_budget_cap_and_seed_stability(tmp_path: Path) -> None:
     assert len(out["seed_stability"]["runs"]) == 3
 
 
-@pytest.mark.req("CAL-001", "CAL-002", "CAL-003")
+@pytest.mark.req("CAL-001", "CAL-002", "CAL-003", "CAL-004")
 def test_frozen_estimator_calibration_does_not_refit_base_and_guards_final_test(
     tmp_path: Path,
 ) -> None:
@@ -148,6 +148,12 @@ def test_frozen_estimator_calibration_does_not_refit_base_and_guards_final_test(
     assert out["chosen_probability_source"] in {"calibrated", "raw"}
     assert (tmp_path / "artifacts" / "clf_pipeline.joblib").is_file()
     assert (tmp_path / "artifacts" / "calibrator.joblib").is_file()
+    assert isinstance(out.get("prior_shift_note"), str) and out["prior_shift_note"]
+    for blk in ("train", "calibration", "policy_validation"):
+        bs = out["block_summary"][blk]
+        assert 0.0 <= bs["observed_rate"] <= 1.0
+        assert 0.0 <= bs["raw_mean_pred"] <= 1.0
+        assert 0.0 <= bs["calibrated_mean_pred"] <= 1.0
 
     bins = compute_reliability_bins(
         np.array([0, 1, 0, 1, 0]), np.array([0.05, 0.2, 0.3, 0.8, 0.9]), n_bins=5

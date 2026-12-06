@@ -468,6 +468,9 @@ def compute_capacity_and_learning_curves(
     *,
     variant: str = "A_no_regime",
     figures_dir: Path | None = None,
+    tree_depths: Sequence[int] | None = None,
+    c_values: Sequence[float] | None = None,
+    prefixes: Sequence[int] | None = None,
 ) -> dict[str, Any]:
     """Compute depth/regularisation capacity curves and confounded prefix learning curves."""
     assert_no_final_test_rows(train_df, cfg)
@@ -483,9 +486,9 @@ def compute_capacity_and_learning_curves(
     seed = cfg.project.random_seed
 
     # 1. Capacity curve: DecisionTree max_depth & LogisticRegression C across 3 forward folds
-    tree_depths = [2, 4, 6, 8, 12, 20]
+    resolved_depths = list(tree_depths) if tree_depths is not None else [2, 4, 6, 8, 12, 20]
     tree_curve: list[dict[str, float | int]] = []
-    for depth in tree_depths:
+    for depth in resolved_depths:
         tr_aps, va_aps = [], []
         for fold in cfg.splits.forward_folds:
             t0, t1 = fold.train
@@ -511,9 +514,9 @@ def compute_capacity_and_learning_curves(
             }
         )
 
-    c_values = [0.01, 0.1, 0.5, 1.0, 5.0, 20.0]
+    resolved_c = list(c_values) if c_values is not None else [0.01, 0.1, 0.5, 1.0, 5.0, 20.0]
     logreg_curve: list[dict[str, float]] = []
-    for c_val in c_values:
+    for c_val in resolved_c:
         tr_aps, va_aps = [], []
         for fold in cfg.splits.forward_folds:
             t0, t1 = fold.train
@@ -541,9 +544,9 @@ def compute_capacity_and_learning_curves(
     # 2. Prefix learning curve on fold_3 validation [19808, 24712)
     v0, v1 = cfg.splits.forward_folds[-1].val
     X_val3, y_val3 = X_all.iloc[v0:v1], y_all[v0:v1]
-    prefixes = [5000, 10000, 14904, 19808]
+    resolved_prefixes = list(prefixes) if prefixes is not None else [5000, 10000, 14904, 19808]
     learning_curve: list[dict[str, Any]] = []
-    for end_idx in prefixes:
+    for end_idx in resolved_prefixes:
         X_p, y_p = X_all.iloc[:end_idx], y_all[:end_idx]
         lr = build_sparse_pipeline(
             cfg, LogisticRegression(C=0.5, max_iter=500, random_state=seed), variant=variant

@@ -297,6 +297,12 @@ def test_acquire_verify_only_rebuilds_dev_without_modifying_manifests_or_sealing
     assert not ver_res.sealed_parquet_path.exists()
     assert ver_res.data_manifest_path.read_bytes() == dm_bytes
     assert ver_res.split_manifest_path.read_bytes() == sm_bytes
+    dm_parsed = json.loads(dm_bytes.decode("utf-8"))
+    assert dm_parsed["sha256"] == raw_sha
+    assert dm_parsed["byte_size"] == len(raw_bytes)
+    assert dm_parsed["rows"] == 20 and dm_parsed["raw_columns"] == 21
+    assert dm_parsed["label_set_verified"] == ["no", "yes"]
+    assert "yes_count" not in dm_parsed and "no_count" not in dm_parsed
     rebuilt_dev = pd.read_parquet(ver_res.dev_parquet_path)
     assert len(rebuilt_dev) == 16
     assert rebuilt_dev["record_id"].tolist() == list(range(16))

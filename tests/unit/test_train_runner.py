@@ -230,3 +230,82 @@ def test_train_refuses_final_test_rows(tmp_path: Path) -> None:
             report_path=tmp_path / "r.json",
             figures_dir=tmp_path,
         )
+
+
+@pytest.mark.req("MODEL-001", "MODEL-004")
+def test_p18_forward_fold_models_and_capacity_learning_curves(tmp_path: Path) -> None:
+    """P1-8 / MODEL-001 & MODEL-004: Behavioral tests for fold learners and curves."""
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    from sklearn.tree import DecisionTreeClassifier
+
+    from rankguard.features import build_hgb_pipeline
+
+    cfg = _small_config(tmp_path)
+    df = _synthetic_train_df(120)
+    # Fold 1 train [0, 50) all pdays=999 -> tests all-NaN pdays_clean imputation cleanly
+    df.loc[:49, "pdays"] = 999
+    exp_csv = tmp_path / "p18_experiments.csv"
+
+    for name, algo, factory in (
+        (
+            "Dummy",
+            "DummyClassifier",
+            lambda: build_sparse_pipeline(
+                cfg, DummyClassifier(strategy="prior"), variant="A_no_regime"
+            ),
+        ),
+        (
+            "LogReg",
+            "LogisticRegression",
+            lambda: build_sparse_pipeline(
+                cfg, LogisticRegression(C=0.1, max_iter=200), variant="A_no_regime"
+            ),
+        ),
+        (
+            "Tree",
+            "DecisionTreeClassifier",
+            lambda: build_sparse_pipeline(
+                cfg,
+                DecisionTreeClassifier(max_depth=4, random_state=42),
+                variant="A_no_regime",
+                scale_numeric=False,
+            ),
+        ),
+        (
+            "HGB",
+            "HistGradientBoostingClassifier",
+            lambda: build_hgb_pipeline(
+                cfg,
+                HistGradientBoostingClassifier(max_iter=20, random_state=42),
+                variant="A_no_regime",
+            ),
+        ),
+    ):
+        spec = ExperimentSpec(
+            name=name,
+            feature_set="set_a:A_no_regime",
+            variant="A_no_regime",
+            preprocessing_config={"variant": "A_no_regime"},
+            algorithm=algo,
+            hyperparameters={},
+            pipeline_factory=factory,
+        )
+        res = run_forward_fold_experiment(
+            df, spec, cfg, experiments_csv_path=exp_csv, use_checkpoint=False
+        )
+        assert res["status"] == "completed", res
+        assert len(res["fold_aps"]) == 3 and 0.0 <= float(res["mean_ap"]) <= 1.0
+
+    curves = compute_capacity_and_learning_curves(
+        df,
+        cfg,
+        figures_dir=tmp_path / "figs",
+        tree_depths=[2, 6],
+        c_values=[0.1, 1.0],
+        prefixes=[30, 60],
+    )
+    assert len(curves["tree_depth_curve"]) == 2
+    assert len(curves["logreg_c_curve"]) == 2
+    assert len(curves["prefix_learning_curve"]) == 2
+    assert (tmp_path / "figs" / "10_capacity_curve.png").is_file()
+    assert (tmp_path / "figs" / "11_learning_curve_confounded.png").is_file()

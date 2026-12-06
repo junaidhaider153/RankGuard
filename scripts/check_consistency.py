@@ -205,6 +205,11 @@ table_rows: list[str] = [
 for rid, desc in srs_catalog.items():
     tests_for_id = sorted(dict.fromkeys(req_to_tests[rid]))
     waiver = waivers.get(rid)
+    if tests_for_id and waiver:
+        err(
+            f"SRS ID {rid} conflict: both Covered by @pytest.mark.req ({tests_for_id[0]}) "
+            "and listed in configs/srs_waivers.json"
+        )
     if tests_for_id:
         covered_count += 1
         status = "Covered"
