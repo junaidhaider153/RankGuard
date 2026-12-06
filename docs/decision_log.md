@@ -1,13 +1,13 @@
 # Architecture & Modeling Decision Log — RankGuard
 
-> **Ownership note.** ADR-001–004 come from the starter kit. ADR-005–013 were *drafted during planning* from measured evidence (`scripts/preview/`, `docs/DATASET_ANALYSIS.md`) and carry status **Proposed**. Re-run the scripts, confirm the evidence yourself, then mark them **Accepted** — you will be asked to defend them. Entries ADR-014+ are filled in as phases complete.
+> **Ownership note.** ADR-001–004 originated from the starter blueprint; ADR-005–018 were drafted from measured evidence and transitioned from `Proposed` to **`Accepted`** under `D-3` (`S-13`) with standardized UTC ISO-8601 timestamps and `S-01` Git provenance (`14c4583`, baseline tag `pre-final-test` at `086f699`). Pre-registered ADR-009 and ADR-010 retain their exact original body text untouched. Entries ADR-019+ record post-freeze measurement (`v1.0.1`) and final holdout decisions.
 
 > **Rubric Standard:** Maintain at least **12 documented entries** across Weeks 1–8. Every entry MUST record: **Evidence**, **Alternatives Considered**, **Decision**, **Consequence**, and **Reconsideration Trigger**.
 
 ---
 
 ## ADR-001: Project Naming & Two-Layer Open-Source Architecture
-- **Date:** 2026-11-20 | **Phase:** 1 (Scope)
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Git Commit:** `086f699` | **Phase:** 1 (Scope)
 - **Evidence:** Public UCI Bank Marketing repositories overwhelmingly stop at leaky notebooks. Meanwhile, the InvoZone capstone specifies a complete CPU-only decision system (calibration, capacity policy, workload regression, 16 failure drills, drift monitoring) that generalizes cleanly to any capacity-constrained tabular workflow.
 - **Alternatives Considered:**
   1. Build a narrow, single-purpose assignment repo named `invozone-bank-capstone`.
@@ -19,7 +19,7 @@
 ---
 
 ## ADR-002: Immutable Chronological Splits & Single-Touch Final Test
-- **Date:** 2026-11-20 | **Phase:** 1 (Validation Protocol)
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Git Commit:** `086f699` | **Phase:** 1 (Validation Protocol)
 - **Evidence:** `bank-additional-full.csv` is supplied in chronological order spanning May 2008–November 2010 across a major macroeconomic shift. Random or stratified splitting leaks future regime structure into training and inflates metrics artificially.
 - **Alternatives Considered:**
   1. Standard 80/20 random stratified train-test split.
@@ -31,7 +31,7 @@
 ---
 
 ## ADR-003: Serving Set A (Conservative Core) by Default Over Set B
-- **Date:** 2026-11-20 | **Phase:** 1 (Feature Governance)
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Git Commit:** `086f699` | **Phase:** 1 (Feature Governance)
 - **Evidence:** Five macroeconomic indicators and `campaign` count carry unproven as-of availability timing and strongly correlate with the 2008–2010 calendar period. `duration` is strictly post-call target leakage.
 - **Alternatives Considered:**
   1. Serve all 19 non-duration columns (Set B) by default to maximize training-fold AP.
@@ -43,7 +43,7 @@
 ---
 
 ## ADR-004: Swappable `TelemetryStore` (Local SQLite Default + Optional Supabase Cloud Showcase)
-- **Date:** 2026-11-20 | **Phase:** 1 (Architecture)
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Git Commit:** `086f699` | **Phase:** 1 (Architecture)
 - **Evidence:** The InvoZone handover strictly mandates zero secret keys, zero paid accounts, and full offline/Colab CPU reproducibility. Simultaneously, deploying a live portfolio showcase on Vercel (stateless Python serverless + Next.js) requires durable persistence for prediction logs, delayed-label joins, drift history, and rollback pointers.
 - **Alternatives Considered:**
   1. Hardcode Supabase everywhere (violates zero-secret Colab requirement).
@@ -55,7 +55,7 @@
 ---
 
 ## ADR-005: Python 3.12 and an exactly pinned, verified stack
-- **Status:** Proposed | **Date:** 2026-11-20 | **Phase:** 1
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 1
 - **Evidence:** Vercel's Python runtime offers 3.12/3.13/3.14 only; the starter assumed 3.11. A fresh venv with the pins in `requirements.txt` passes `pip check`; the spike scripts run on scikit-learn 1.9.1 / pandas 3.0.6 / numpy 2.5.4.
 - **Alternatives:** Python 3.11 + older libraries; floating `>=` versions.
 - **Decision:** `requires-python >=3.12,<3.14`, `.python-version = 3.12`, exact pins.
@@ -63,7 +63,7 @@
 - **Reconsider if:** Colab's default Python/libraries cannot install the pins.
 
 ## ADR-006: One validation implementation (Pydantic + pandas); Pandera offline only
-- **Status:** Proposed | **Date:** 2026-11-20 | **Phase:** 1
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 1
 - **Evidence:** The starter put Pandera in the contract gate but excluded it from `requirements-serve.txt`; bundle headroom on Vercel is ≈120 MB.
 - **Alternatives:** Pandera everywhere; two validators (offline/online).
 - **Decision:** Single contract in `validation.py`; Pandera allowed only in the audit notebook.
@@ -71,7 +71,7 @@
 - **Reconsider if:** Pandera's expressiveness is needed for the audit report — keep it optional.
 
 ## ADR-007: `keep_empty_features=True` on every numeric imputer
-- **Status:** Proposed | **Date:** 2026-11-20 | **Phase:** 2
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 2
 - **Evidence:** In fold 1 (`[0,10000)`) no row has `pdays != 999`, so `pdays_clean` is all-NaN; HistGradientBoosting raised `ValueError: window shape cannot be larger than input array shape` (reproduced; constant and single-level categorical columns do not fail).
 - **Alternatives:** Pass NaN natively to HGB (the starter's plan); drop empty columns per fold.
 - **Decision:** Median imputer with `keep_empty_features=True`; regression test `test_fold1_all_sentinel_column`.
@@ -79,7 +79,7 @@
 - **Reconsider if:** a future scikit-learn release handles all-NaN columns natively.
 
 ## ADR-008: Keep the mandated `pdays=999` decomposition; add an informational cross-field note
-- **Status:** Proposed | **Date:** 2026-11-20 | **Phase:** 2
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 2
 - **Evidence:** `previous>0 & pdays==999` in 124/130 (train), 825/872 (calibration), 1152/1273 (policy) rows; other cross-field rules clean in train.
 - **Alternatives:** Define `has_prior_contact` as `previous>0`; ignore.
 - **Decision:** Keep `has_prior_contact = pdays != 999` (assignment p.8); rely on `previous`/`poutcome` for history; warn informationally.
@@ -87,7 +87,7 @@
 - **Reconsider if:** the mentor accepts a `previous>0` flag as an extra feature.
 
 ## ADR-009: Regime-feature policy — serve `A_no_regime` by default
-- **Status:** Proposed | **Date:** 2026-11-20 | **Phase:** 2–3 (pre-registered)
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 2–3 (pre-registered)
 - **Evidence:** Adversarial AUC train↔calibration 1.000 with calendar/channel features, 0.733 without; 28%/39% of later rows have unseen months; cellular share 45% → 92–94%.
 - **Alternatives:** Serve all of Set A; drop only `month`.
 - **Decision:** Run `A_full`, `A_no_month`, `A_no_regime`; keep regime features only if the gain exceeds 2 × null SD in mean forward AP and appears in ≥ 2 of 3 folds.
@@ -95,7 +95,7 @@
 - **Reconsider if:** the mentor confirms the planned-contact assumption makes channel/month legitimately predictive and stable.
 
 ## ADR-010: Signal Gate G0 and noise-aware selection
-- **Status:** Proposed | **Date:** 2026-11-20 | **Phase:** 3 (pre-registered)
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 3 (pre-registered)
 - **Evidence:** Forward-fold mean AP for Set A models 0.053–0.061 vs random-null mean 0.0595 (sd 0.0022, p95 0.0631); LogReg fold AUCs 0.567/0.524/0.411.
 - **Alternatives:** Pick the highest mean AP; add more tuning.
 - **Decision:** Null from random scores; verdict `SIGNAL`/`NO_DETECTABLE_SIGNAL`; candidates within 1 null-SD are tied → prefer simpler/faster/better-calibrated.
@@ -103,7 +103,7 @@
 - **Reconsider if:** the null SD recomputed in Phase 3 differs materially from 0.0022.
 
 ## ADR-011: Workload regression — MAE selection with a total-bias co-gate
-- **Status:** Proposed | **Date:** 2026-12-01 | **Phase:** 5
+- **Status:** Accepted | **Originated:** 2026-12-01T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 5
 - **Evidence:** On `A_no_regime` forward folds (`train [0, 24712)`), `ridge_log1p` achieves the lowest mean forward-fold MAE (`158.7156 s`), ahead of `hgb_log1p` (`158.9196 s`), `dummy_median` (`159.1861 s`), `hgb_absolute_error` (`159.3639 s`), `ridge` (`181.1368 s`, `36` negative predictions clipped on `policy_validation`), and `hgb_squared_error` (`181.6872 s`). On `policy_validation [28831, 32950)` (`calibration` unused), unadjusted `ridge_log1p` under-forecasts total workload by **`-33.78%`** (`14,390.14` vs `20,681.22` actual handling minutes) due to Jensen's inequality / retransformation bias, whereas training-fitted `duan_smearing` (`factor = 1.47103`) reduces total workload bias to **`-2.42%`** (`20,230.58` handling minutes, outperforming `scale_factor` `-2.43%` and `none` `-33.78%`).
 - **Alternatives:** Select on RMSE; ignore workload bias; use unadjusted `expm1` predictions.
 - **Decision:** Freeze `ridge_log1p` (`artifacts/v1.0.0/reg_pipeline.joblib`) selected by forward-fold MAE, clip negatives to `0`, and apply training-fitted `duan_smearing` (`artifacts/v1.0.0/reg_metadata.json`) chosen on `policy_validation` by `abs(total_workload_bias_pct)`.
@@ -111,7 +111,7 @@
 - **Reconsider if:** Policy-validation bias exceeds `10%` under a new campaign regime or call-duration distribution shifts sharply.
 
 ## ADR-012: Sealed development/final-test frames
-- **Status:** Proposed | **Date:** 2026-11-20 | **Phase:** 1
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 1
 - **Evidence:** The starter's lock was a code check; the raw CSV still contains the test rows.
 - **Alternatives:** Lock only in code; instructor-held file.
 - **Decision:** Write dev rows and test rows to separate files after hash verification; loaders see dev only; pursue an instructor-held file (mentor Q2).
@@ -119,7 +119,7 @@
 - **Reconsider if:** the instructor supplies the test file.
 
 ## ADR-013: Vercel/Supabase showcase is optional, unverified, and deferred
-- **Status:** Proposed | **Date:** 2026-11-20 | **Phase:** 8
+- **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 8
 - **Evidence:** 500 MB Python limit vs ≈377 MB measured serving stack; Services is beta; no deployment has been attempted.
 - **Alternatives:** Streamlit; local-only demo.
 - **Decision:** Phase 8 only after Phases 1–7 pass; validate with `vercel dev`; `httpx` for Supabase; two-project fallback.
@@ -170,7 +170,7 @@
 ---
 
 ## ADR-014: Base Classifier Shortlist & Bounded-Tuning Winner (`LogisticRegression(C=0.1)`)
-- **Status:** Proposed | **Date:** 2026-12-01 | **Phase:** 3–4
+- **Status:** Accepted | **Originated:** 2026-12-01T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 3–4
 - **Evidence:** In Phase 3 forward-fold baselines (`A_no_regime`), all 5 comparable models fell below Signal Gate G0 `null_p95 = 0.063681` (`null_sd = 0.002324`), yielding `NO_DETECTABLE_SIGNAL`. Four comparable learners (`LogisticRegression`, `DecisionTreeClassifier`, `RandomForestClassifier`, `HistGradientBoostingClassifier`) lay within `1 × null_sd` of the best (`0.060506`), so `LogisticRegression` and `DecisionTreeClassifier` were shortlisted. In Phase 4 bounded tuning (`72 / 72` fits across `12` configs × `2` candidates × `3` folds), all 24 configs remained below `null_p95` (`best = 0.062765`), and 9 LogReg configs tied within `1 × null_sd`. Across fixed seeds `[42, 101, 2026]`, `LogisticRegression(C=0.1, class_weight=None)` produced `mean_ap = 0.061392` with `sd_across_seeds = 0.0`.
 - **Alternatives Considered:**
   1. Pick the highest noisy point estimate (`LogisticRegression(C=0.01, class_weight="balanced")`, `0.062765`).
@@ -180,7 +180,7 @@
 - **Reconsider if:** Additional pre-call historical features become available in a future `v2.0.0` dataset where Signal Gate G0 clears `null_p95` cleanly.
 
 ## ADR-015: Imbalance Handling — Retain Native Prevalence (`imbalance_method="none"`)
-- **Status:** Proposed | **Date:** 2026-12-01 | **Phase:** 4
+- **Status:** Accepted | **Originated:** 2026-12-01T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 4
 - **Evidence:** On forward folds (`A_no_regime`, validation prevalences untouched at `[0.054445, 0.060563, 0.059135]`), `LogisticRegression` achieved `0.059736` (`none`, sd `0.003689`) vs `0.062114` (`class_weight="balanced"`, sd `0.005405`) vs `0.062665` (`RandomOverSampler`, sd `0.005542`); `DecisionTreeClassifier` achieved `0.058639` (`none`) vs `0.059451` (`class_weight`) vs `0.059400` (`RandomOverSampler`). Differences are within ~1.2 `null_sd` (`0.002324`), remain below `null_p95`, and both balancing methods inflate fold spread while distorting uncalibrated probabilities away from true prevalence.
 - **Alternatives Considered:**
   1. `class_weight="balanced"` (higher fold spread, distorts base log-odds prior).
@@ -190,7 +190,7 @@
 - **Reconsider if:** A future model family with severe minority-collapse shows statistically significant AP gain (> `2 × null_sd`) under pipeline-isolated oversampling.
 
 ## ADR-016: Held-Out Sigmoid Calibration on `FrozenEstimator` Over Raw Probabilities
-- **Status:** Proposed | **Date:** 2026-12-01 | **Phase:** 4
+- **Status:** Accepted | **Originated:** 2026-12-01T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 4
 - **Evidence:** Base `LogisticRegression(C=0.1)` fitted on `train [0, 24712)` (`observed_rate = 0.048074`) outputs `raw_mean_pred = 0.051013` on `calibration [24712, 28831)` (`observed = 0.101481`) and `0.057094` on `policy_validation [28831, 32950)` (`observed = 0.119932`). Wrapping the frozen base model in `FrozenEstimator` and fitting `CalibratedClassifierCV(method="sigmoid")` strictly on `calibration` adjusts the intercept (`calibrated_mean_pred = 0.101482` on `calibration`, `0.105326` on `policy_validation`), reducing `policy_validation` Brier score from `0.112520` → **`0.106312`** and log-loss from `0.417830` → **`0.368972`** while preserving rank order (`AP = 0.180146`, `ROC-AUC = 0.576686`).
 - **Alternatives Considered:**
   1. Serve raw probabilities (under-predicts by > 6 percentage points due to 4.8% → 12.0% prior shift, causing EV threshold `p > 0.05` to misfire).
@@ -200,7 +200,7 @@
 - **Reconsider if:** Post-freeze monitoring detects > 5 pp prevalence drift requiring recalibration in `v2.0.0`.
 
 ## ADR-017: Frozen EV + Capacity Policy (`20%` Cap Binds; EV `p > 0.05` Is Vacuous)
-- **Status:** Proposed | **Date:** 2026-12-01 | **Phase:** 4
+- **Status:** Accepted | **Originated:** 2026-12-01T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 4
 - **Evidence:** On `policy_validation` (`N = 4,119`, `P = 494`, `11.99%` prevalence) with calibrated probabilities (`sigmoid` on `calibration`) and teaching unit economics (`value = 100`, `cost = 5`, break-even `p > 0.05`), `4,112 / 4,119` rows (**`99.83%`**) clear `EV_i > 0`, while `20%` capacity allows `C = floor(0.20 × 4119) = 823` calls. Consequently **EV contributes nothing under current economics (`expected_value_capped_20pct == capacity_only_20pct` identically)**; **capacity—not EV—is the operative constraint**. Break-even sensitivity (`reports/phase4_calibration_policy_report.json` + Chart 14) shows EV only becomes binding at `p_breakeven >= 0.12` (`call_cost >= 12` at `value = 100`). In addition, because the serving API caps batches at `1,000` rows and applies the `20%` cap **per batch**, contiguous `1,000`-row chunk evaluation yields `5` batches with `lift mean = 1.5934` (`std = 0.4565`, range `1.0348–2.1429`) and pooled per-batch `offline_value = 10,985.0` (`lift = 1.5298`) vs single-shot global pooled `policy_validation` (`11,985.0`, `lift = 1.6311`). Under single-shot `policy_validation`, `expected_value_capped` at `20%` achieves `TP = 161`, `precision = 0.1956`, `recall = 0.3259`, vs random `5,755.41` and call-none `0.0` (vs `fixed_threshold = 0.50`: `K = 34`, `TP = 12`, `offline_value = 1,030.0`).
 - **Alternatives Considered:**
   1. `fixed_threshold = 0.50` (selects only 34 calls, sacrificing > 91% of available value).
@@ -210,7 +210,7 @@
 - **Reconsider if:** Real unit economics increase `cost / value` to `>= 0.12` (where EV actively filters) or calibrated base-rate drift drops probability mass below break-even (triggering the monitored intercept-recalibration procedure in `docs/RUNBOOK.md`).
 
 ## ADR-018: Unsupervised Anomaly Threshold & Lab B Choices (`OrdinalEncoder` + `0.02` Quantile, Warn-Only)
-- **Status:** Proposed | **Date:** 2026-12-01 | **Phase:** 5
+- **Status:** Accepted | **Originated:** 2026-12-01T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 5
 - **Evidence:**
   1. *Segmentation (`MiniBatchKMeans`, `y` unused):* In `train [0, 24712)`, `99.47%` of rows have `previous == 0` and `99.98%` have `pdays == 999`. `k = 2` maximizes the 3,000-row training silhouette (`0.15114`) with 3-seed stability (`mean_ari = 0.7565` across `[42, 101, 2026]`); clusters are driven by demographics/defaults and one-hot scale dominance, not personas.
   2. *SVD Ablation:* 20 `TruncatedSVD` components explain `96.94%` of sparse variance; `svd_15 + LogReg` yields `0.062863` mean forward AP (`2.23s` fit, `13.37 MB`) vs `0.061392` baseline (`1.77s` fit, `10.19 MB`) — still below `null_p95`, so full sparse `LogReg` is retained.
