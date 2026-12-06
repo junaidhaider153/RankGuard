@@ -9,10 +9,6 @@ from pathlib import Path
 from typing import Any
 
 import joblib
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.cluster import MiniBatchKMeans
@@ -22,6 +18,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.pipeline import Pipeline
 
+from rankguard._plotting import load_pyplot
 from rankguard.config import (
     DEFAULT_ACTIVE_ARTIFACTS_DIR,
     BankMarketingConfig,
@@ -231,6 +228,7 @@ def _run_svd_and_ablation(
     n_plot = min(3000, len(train_df))
     rng = np.random.default_rng(cfg.project.random_seed)
     plot_idx = np.sort(rng.choice(len(train_df), size=n_plot, replace=False))
+    plt = load_pyplot()
     fig, ax = plt.subplots(figsize=(7.8, 4.8))
     neg_mask = y_train[plot_idx] == 0
     pos_mask = y_train[plot_idx] == 1
@@ -464,6 +462,7 @@ def run_unsupervised_lab(
     anomaly_out = _run_anomaly_detection(dev_df, config, artifacts_dir=art_dir)
 
     # Chart 16: Silhouette curve + Anomaly flagged rates across dev blocks & seeded corruptions
+    plt = load_pyplot()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.3))
     ax1.plot(
         [r["k"] for r in clustering["k_sweep"]],

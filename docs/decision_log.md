@@ -125,6 +125,7 @@
 - **Decision:** Phase 8 only after Phases 1–7 pass; validate with `vercel dev`; `httpx` for Supabase; two-project fallback.
 - **Consequence:** Rubric work is never blocked by deployment risk.
 - **Reconsider if:** the bundle exceeds the limit — then ship a local demo plus recorded walkthrough.
+- **Addendum (2026-12-06T17:37Z, P0-5):** After converting `src/rankguard/__init__.py` to lazy exports and moving `matplotlib`/`seaborn`/`imblearn` imports inside training/plotting functions, an isolated `requirements-serve.txt` + `rankguard` (`--no-deps`) virtual environment imports `rankguard.api`, boots `create_app()` against `v1.0.1`, and measures **`317.37 MB`** in `site-packages` (well under Vercel's `500 MB` limit).
 
 ---
 

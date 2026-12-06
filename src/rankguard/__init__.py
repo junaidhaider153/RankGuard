@@ -1,149 +1,138 @@
-"""RankGuard — CPU-only, policy-aware tabular ML engine."""
+"""RankGuard — CPU-only, policy-aware tabular ML engine (lazy top-level exports, P0-5)."""
 
 from __future__ import annotations
 
-from rankguard.api import create_app
-from rankguard.calibrate import (
-    compute_reliability_bins,
-    fit_base_on_train_only,
-    fit_calibrator_on_cal_only,
-    run_calibration_and_save,
-)
-from rankguard.chaos import run_all_chaos_drills
-from rankguard.config import (
-    ACTIVE_BUNDLE,
-    DEFAULT_ACTIVE_ARTIFACTS_DIR,
-    BankMarketingConfig,
-    PolicyConfig,
-    get_git_commit_short,
-    load_bank_marketing_config,
-    load_configs,
-    load_policy_config,
-    resolve_active_bundle,
-    write_json_lf,
-)
-from rankguard.data import acquire_dataset, load_dev_data, load_final_test, load_partition
-from rankguard.evaluate import (
-    average_precision,
-    binary_target,
-    brier_score,
-    classification_metrics,
-    log_loss_score,
-    paired_fold_differences,
-    roc_auc,
-)
-from rankguard.features import (
-    LEAKAGE_STAMP,
-    PdaysSentinelTransformer,
-    RareCategoryGrouper,
-    TrainingQuantileClipper,
-    UnknownCategoryHandler,
-    build_hgb_pipeline,
-    build_sparse_pipeline,
-    extract_categorical_vocab,
-    inspect_cross_field_warnings,
-    inspect_unseen_categories,
-    resolve_feature_columns,
-    run_phase2_ablations_and_leakage_demo,
-)
-from rankguard.monitor import (
-    DRIFT_FORMULAS,
-    build_monitoring_reference_stats,
-    compute_categorical_drift,
-    compute_near_constant_numeric_drift,
-    compute_psi,
-    evaluate_delayed_outcomes,
-    monitor_batch,
-    replay_natural_drift,
-    replay_policy_validation_against_monitoring_ref,
-    route_monitoring_alerts,
-)
-from rankguard.policy import (
-    PolicySelectionResult,
-    call_none_baseline,
-    compute_ev_breakeven_sensitivity,
-    evaluate_batched_policy_validation,
-    evaluate_policy_metrics,
-    evaluate_policy_on_policy_validation,
-    random_baseline,
-    run_sensitivity_grid,
-    select_batch,
-    write_policy_artifact,
-)
-from rankguard.predict import (
-    BundleManager,
-    MockBundle,
-    benchmark_inference_latency,
-    finalize_bundle_directory,
-)
-from rankguard.regression import (
-    RETRANSFORMATION_BIAS_EXPLANATION,
-    apply_bias_handling,
-    build_regression_candidate,
-    compute_handling_minutes,
-    compute_regression_metrics,
-    run_regression_lab,
-)
-from rankguard.release import compute_release_decision, evaluate_release_gates_from_dicts
-from rankguard.reporting import (
-    compute_feature_contract_audit,
-    compute_native_vs_permutation_importance,
-    compute_operational_parity_failures,
-    compute_slice_collapse_audit,
-    compute_slice_metrics,
-    create_freeze_manifest,
-    evaluate_frozen_final_test,
-    evaluate_frozen_split,
-    moving_block_bootstrap_ci,
-    run_dev_error_analysis,
-    run_proxy_review,
-)
-from rankguard.shift import (
-    adversarial_auc,
-    block_summary_table,
-    compare_with_preview,
-    generate_data_quality_report,
-    generate_phase2_charts,
-    run_adversarial_validation,
-    run_phase2_audit_and_shift,
-    vocab_coverage,
-    window_table,
-)
-from rankguard.signal import NullReport, null_distribution, select_shortlist, tie_set, verdict
-from rankguard.storage import LocalSQLiteStore, TelemetryStore, get_telemetry_store
-from rankguard.train import (
-    ExperimentSpec,
-    build_candidate_pipeline,
-    compute_capacity_and_learning_curves,
-    compute_code_hash,
-    compute_run_id,
-    run_bounded_tuning,
-    run_forward_fold_experiment,
-    run_imbalance_comparison,
-    run_phase3_baselines_and_signal_gate,
-)
-from rankguard.unsupervised import (
-    CLUSTER_CUSTOMER_HISTORY_COLS,
-    make_seeded_synthetic_corruptions,
-    run_unsupervised_lab,
-    score_anomalies,
-)
-from rankguard.validation import (
-    DataContractError,
-    FeatureContractError,
-    FinalTestLockError,
-    FrozenError,
-    SplitContractError,
-    ValidationIssue,
-    get_set_a_columns,
-    get_set_b_columns,
-    validate_inference_records,
-    validate_no_forbidden_columns,
-    verify_split_manifest,
-    write_split_manifest,
-)
+import importlib
+from typing import TYPE_CHECKING, Any
 
 __version__ = "1.0.0"
+
+_EXPORTS: dict[str, str] = {
+    "ACTIVE_BUNDLE": "rankguard.config",
+    "BankMarketingConfig": "rankguard.config",
+    "DEFAULT_ACTIVE_ARTIFACTS_DIR": "rankguard.config",
+    "PolicyConfig": "rankguard.config",
+    "get_git_commit_short": "rankguard.config",
+    "load_bank_marketing_config": "rankguard.config",
+    "load_configs": "rankguard.config",
+    "load_policy_config": "rankguard.config",
+    "resolve_active_bundle": "rankguard.config",
+    "write_json_lf": "rankguard.config",
+    "create_app": "rankguard.api",
+    "compute_reliability_bins": "rankguard.calibrate",
+    "fit_base_on_train_only": "rankguard.calibrate",
+    "fit_calibrator_on_cal_only": "rankguard.calibrate",
+    "run_calibration_and_save": "rankguard.calibrate",
+    "run_all_chaos_drills": "rankguard.chaos",
+    "acquire_dataset": "rankguard.data",
+    "load_dev_data": "rankguard.data",
+    "load_final_test": "rankguard.data",
+    "load_partition": "rankguard.data",
+    "average_precision": "rankguard.evaluate",
+    "binary_target": "rankguard.evaluate",
+    "brier_score": "rankguard.evaluate",
+    "classification_metrics": "rankguard.evaluate",
+    "log_loss_score": "rankguard.evaluate",
+    "paired_fold_differences": "rankguard.evaluate",
+    "roc_auc": "rankguard.evaluate",
+    "LEAKAGE_STAMP": "rankguard.features",
+    "PdaysSentinelTransformer": "rankguard.features",
+    "RareCategoryGrouper": "rankguard.features",
+    "TrainingQuantileClipper": "rankguard.features",
+    "UnknownCategoryHandler": "rankguard.features",
+    "build_hgb_pipeline": "rankguard.features",
+    "build_sparse_pipeline": "rankguard.features",
+    "extract_categorical_vocab": "rankguard.features",
+    "inspect_cross_field_warnings": "rankguard.features",
+    "inspect_unseen_categories": "rankguard.features",
+    "resolve_feature_columns": "rankguard.features",
+    "run_phase2_ablations_and_leakage_demo": "rankguard.features",
+    "DRIFT_FORMULAS": "rankguard.monitor",
+    "build_monitoring_reference_stats": "rankguard.monitor",
+    "compute_categorical_drift": "rankguard.monitor",
+    "compute_near_constant_numeric_drift": "rankguard.monitor",
+    "compute_psi": "rankguard.monitor",
+    "evaluate_delayed_outcomes": "rankguard.monitor",
+    "monitor_batch": "rankguard.monitor",
+    "replay_natural_drift": "rankguard.monitor",
+    "replay_policy_validation_against_monitoring_ref": "rankguard.monitor",
+    "route_monitoring_alerts": "rankguard.monitor",
+    "PolicySelectionResult": "rankguard.policy",
+    "call_none_baseline": "rankguard.policy",
+    "compute_ev_breakeven_sensitivity": "rankguard.policy",
+    "evaluate_batched_policy_validation": "rankguard.policy",
+    "evaluate_policy_metrics": "rankguard.policy",
+    "evaluate_policy_on_policy_validation": "rankguard.policy",
+    "random_baseline": "rankguard.policy",
+    "run_sensitivity_grid": "rankguard.policy",
+    "select_batch": "rankguard.policy",
+    "write_policy_artifact": "rankguard.policy",
+    "BundleManager": "rankguard.predict",
+    "MockBundle": "rankguard.predict",
+    "benchmark_inference_latency": "rankguard.predict",
+    "finalize_bundle_directory": "rankguard.predict",
+    "RETRANSFORMATION_BIAS_EXPLANATION": "rankguard.regression",
+    "apply_bias_handling": "rankguard.regression",
+    "build_regression_candidate": "rankguard.regression",
+    "compute_handling_minutes": "rankguard.regression",
+    "compute_regression_metrics": "rankguard.regression",
+    "run_regression_lab": "rankguard.regression",
+    "compute_release_decision": "rankguard.release",
+    "evaluate_release_gates_from_dicts": "rankguard.release",
+    "compute_feature_contract_audit": "rankguard.reporting",
+    "compute_native_vs_permutation_importance": "rankguard.reporting",
+    "compute_operational_parity_failures": "rankguard.reporting",
+    "compute_slice_collapse_audit": "rankguard.reporting",
+    "compute_slice_metrics": "rankguard.reporting",
+    "create_freeze_manifest": "rankguard.reporting",
+    "evaluate_frozen_final_test": "rankguard.reporting",
+    "evaluate_frozen_split": "rankguard.reporting",
+    "moving_block_bootstrap_ci": "rankguard.reporting",
+    "run_dev_error_analysis": "rankguard.reporting",
+    "run_proxy_review": "rankguard.reporting",
+    "adversarial_auc": "rankguard.shift",
+    "block_summary_table": "rankguard.shift",
+    "compare_with_preview": "rankguard.shift",
+    "generate_data_quality_report": "rankguard.shift",
+    "generate_phase2_charts": "rankguard.shift",
+    "run_adversarial_validation": "rankguard.shift",
+    "run_phase2_audit_and_shift": "rankguard.shift",
+    "vocab_coverage": "rankguard.shift",
+    "window_table": "rankguard.shift",
+    "NullReport": "rankguard.signal",
+    "null_distribution": "rankguard.signal",
+    "select_shortlist": "rankguard.signal",
+    "tie_set": "rankguard.signal",
+    "verdict": "rankguard.signal",
+    "LocalSQLiteStore": "rankguard.storage",
+    "TelemetryStore": "rankguard.storage",
+    "get_telemetry_store": "rankguard.storage",
+    "ExperimentSpec": "rankguard.train",
+    "build_candidate_pipeline": "rankguard.train",
+    "compute_capacity_and_learning_curves": "rankguard.train",
+    "compute_code_hash": "rankguard.train",
+    "compute_run_id": "rankguard.train",
+    "run_bounded_tuning": "rankguard.train",
+    "run_forward_fold_experiment": "rankguard.train",
+    "run_imbalance_comparison": "rankguard.train",
+    "run_phase3_baselines_and_signal_gate": "rankguard.train",
+    "CLUSTER_CUSTOMER_HISTORY_COLS": "rankguard.unsupervised",
+    "make_seeded_synthetic_corruptions": "rankguard.unsupervised",
+    "run_unsupervised_lab": "rankguard.unsupervised",
+    "score_anomalies": "rankguard.unsupervised",
+    "DataContractError": "rankguard.validation",
+    "FeatureContractError": "rankguard.validation",
+    "FinalTestLockError": "rankguard.validation",
+    "FrozenError": "rankguard.validation",
+    "SplitContractError": "rankguard.validation",
+    "ValidationIssue": "rankguard.validation",
+    "get_set_a_columns": "rankguard.validation",
+    "get_set_b_columns": "rankguard.validation",
+    "validate_inference_records": "rankguard.validation",
+    "validate_no_forbidden_columns": "rankguard.validation",
+    "verify_split_manifest": "rankguard.validation",
+    "write_split_manifest": "rankguard.validation",
+}
 
 __all__ = [
     "__version__",
@@ -272,3 +261,159 @@ __all__ = [
     "write_policy_artifact",
     "write_split_manifest",
 ]
+
+if TYPE_CHECKING:
+    from rankguard.api import create_app
+    from rankguard.calibrate import (
+        compute_reliability_bins,
+        fit_base_on_train_only,
+        fit_calibrator_on_cal_only,
+        run_calibration_and_save,
+    )
+    from rankguard.chaos import run_all_chaos_drills
+    from rankguard.config import (
+        ACTIVE_BUNDLE,
+        DEFAULT_ACTIVE_ARTIFACTS_DIR,
+        BankMarketingConfig,
+        PolicyConfig,
+        get_git_commit_short,
+        load_bank_marketing_config,
+        load_configs,
+        load_policy_config,
+        resolve_active_bundle,
+        write_json_lf,
+    )
+    from rankguard.data import acquire_dataset, load_dev_data, load_final_test, load_partition
+    from rankguard.evaluate import (
+        average_precision,
+        binary_target,
+        brier_score,
+        classification_metrics,
+        log_loss_score,
+        paired_fold_differences,
+        roc_auc,
+    )
+    from rankguard.features import (
+        LEAKAGE_STAMP,
+        PdaysSentinelTransformer,
+        RareCategoryGrouper,
+        TrainingQuantileClipper,
+        UnknownCategoryHandler,
+        build_hgb_pipeline,
+        build_sparse_pipeline,
+        extract_categorical_vocab,
+        inspect_cross_field_warnings,
+        inspect_unseen_categories,
+        resolve_feature_columns,
+        run_phase2_ablations_and_leakage_demo,
+    )
+    from rankguard.monitor import (
+        DRIFT_FORMULAS,
+        build_monitoring_reference_stats,
+        compute_categorical_drift,
+        compute_near_constant_numeric_drift,
+        compute_psi,
+        evaluate_delayed_outcomes,
+        monitor_batch,
+        replay_natural_drift,
+        replay_policy_validation_against_monitoring_ref,
+        route_monitoring_alerts,
+    )
+    from rankguard.policy import (
+        PolicySelectionResult,
+        call_none_baseline,
+        compute_ev_breakeven_sensitivity,
+        evaluate_batched_policy_validation,
+        evaluate_policy_metrics,
+        evaluate_policy_on_policy_validation,
+        random_baseline,
+        run_sensitivity_grid,
+        select_batch,
+        write_policy_artifact,
+    )
+    from rankguard.predict import (
+        BundleManager,
+        MockBundle,
+        benchmark_inference_latency,
+        finalize_bundle_directory,
+    )
+    from rankguard.regression import (
+        RETRANSFORMATION_BIAS_EXPLANATION,
+        apply_bias_handling,
+        build_regression_candidate,
+        compute_handling_minutes,
+        compute_regression_metrics,
+        run_regression_lab,
+    )
+    from rankguard.release import compute_release_decision, evaluate_release_gates_from_dicts
+    from rankguard.reporting import (
+        compute_feature_contract_audit,
+        compute_native_vs_permutation_importance,
+        compute_operational_parity_failures,
+        compute_slice_collapse_audit,
+        compute_slice_metrics,
+        create_freeze_manifest,
+        evaluate_frozen_final_test,
+        evaluate_frozen_split,
+        moving_block_bootstrap_ci,
+        run_dev_error_analysis,
+        run_proxy_review,
+    )
+    from rankguard.shift import (
+        adversarial_auc,
+        block_summary_table,
+        compare_with_preview,
+        generate_data_quality_report,
+        generate_phase2_charts,
+        run_adversarial_validation,
+        run_phase2_audit_and_shift,
+        vocab_coverage,
+        window_table,
+    )
+    from rankguard.signal import NullReport, null_distribution, select_shortlist, tie_set, verdict
+    from rankguard.storage import LocalSQLiteStore, TelemetryStore, get_telemetry_store
+    from rankguard.train import (
+        ExperimentSpec,
+        build_candidate_pipeline,
+        compute_capacity_and_learning_curves,
+        compute_code_hash,
+        compute_run_id,
+        run_bounded_tuning,
+        run_forward_fold_experiment,
+        run_imbalance_comparison,
+        run_phase3_baselines_and_signal_gate,
+    )
+    from rankguard.unsupervised import (
+        CLUSTER_CUSTOMER_HISTORY_COLS,
+        make_seeded_synthetic_corruptions,
+        run_unsupervised_lab,
+        score_anomalies,
+    )
+    from rankguard.validation import (
+        DataContractError,
+        FeatureContractError,
+        FinalTestLockError,
+        FrozenError,
+        SplitContractError,
+        ValidationIssue,
+        get_set_a_columns,
+        get_set_b_columns,
+        validate_inference_records,
+        validate_no_forbidden_columns,
+        verify_split_manifest,
+        write_split_manifest,
+    )
+
+
+def __getattr__(name: str) -> Any:
+    module_name = _EXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod = importlib.import_module(module_name)
+    val = getattr(mod, name)
+    globals()[name] = val
+    return val
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(_EXPORTS))

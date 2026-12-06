@@ -14,20 +14,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from imblearn.over_sampling import RandomOverSampler
-from imblearn.pipeline import Pipeline as ImbPipeline
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.tree import DecisionTreeClassifier
 
+from rankguard._plotting import load_pyplot
 from rankguard.config import (
     BankMarketingConfig,
     get_git_commit_short,
@@ -566,6 +561,7 @@ def compute_capacity_and_learning_curves(
         )
 
     # Save Charts 10 & 11
+    plt = load_pyplot()
     out_dir = figures_dir or (get_repo_root() / DEFAULT_FIGURES_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -894,6 +890,9 @@ def build_candidate_pipeline(
         raise ValueError(f"Unsupported candidate algorithm '{algorithm}'.")
 
     if imbalance_method == "random_oversampler":
+        from imblearn.over_sampling import RandomOverSampler
+        from imblearn.pipeline import Pipeline as ImbPipeline
+
         prep_steps = list(base_pipe.steps[:-1])
         model_step = base_pipe.steps[-1]
         return ImbPipeline(

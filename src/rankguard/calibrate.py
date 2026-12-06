@@ -8,15 +8,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 import joblib
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.frozen import FrozenEstimator
 
+from rankguard._plotting import load_pyplot
 from rankguard.config import (
     DEFAULT_ACTIVE_ARTIFACTS_DIR,
     BankMarketingConfig,
@@ -261,6 +258,7 @@ def run_calibration_and_save(
     )
 
     # Plot reliability diagram with bin counts + block mean prediction vs observed rate
+    plt = load_pyplot()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.4))
     ax1.plot([0, 1], [0, 1], "k--", linewidth=1, label="Perfectly calibrated")
     ax1.plot(raw_rel["prob_pred"], raw_rel["prob_true"], marker="o", label="Raw (train fit)")

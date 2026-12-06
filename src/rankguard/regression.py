@@ -7,10 +7,6 @@ from pathlib import Path
 from typing import Any, Literal
 
 import joblib
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
@@ -25,6 +21,7 @@ from sklearn.metrics import (
     root_mean_squared_error,
 )
 
+from rankguard._plotting import load_pyplot
 from rankguard.config import (
     DEFAULT_ACTIVE_ARTIFACTS_DIR,
     BankMarketingConfig,
@@ -307,6 +304,7 @@ def run_regression_lab(
     clipped_pol = np.clip(winner_pred_pol, 0.0, None)
     residuals = y_pol - clipped_pol
 
+    plt = load_pyplot()
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.4))
     ax1.hist(residuals, bins=40, color="#2563eb", alpha=0.8)
     ax1.axvline(0.0, color="black", linestyle="--", linewidth=1)

@@ -5,16 +5,10 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
-from matplotlib.figure import Figure
 from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -24,12 +18,16 @@ from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OrdinalEncoder
 
+from rankguard._plotting import load_pyplot
 from rankguard.config import (
     BankMarketingConfig,
     get_repo_root,
     load_bank_marketing_config,
     write_json_lf,
 )
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
 from rankguard.features import (
     CUSTOMER_COLUMNS,
     PdaysSentinelTransformer,
@@ -448,6 +446,9 @@ def generate_phase2_charts(
     figures_dir: Path | None = None,
 ) -> list[dict[str, str]]:
     """Create >= 8 purposeful captioned EDA & shift charts under `reports/figures/`."""
+    import seaborn as sns
+
+    plt = load_pyplot()
     out_dir = figures_dir or (get_repo_root() / DEFAULT_FIGURES_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
     sns.set_theme(style="whitegrid", context="notebook")

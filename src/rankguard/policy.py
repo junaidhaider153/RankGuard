@@ -9,13 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from rankguard._plotting import load_pyplot
 from rankguard.config import (
     DEFAULT_ACTIVE_ARTIFACTS_DIR,
     BankMarketingConfig,
@@ -697,6 +694,7 @@ def evaluate_policy_on_policy_validation(
     piv = grid_df.pivot_table(
         index="call_cost", columns="capacity_fraction", values="offline_value"
     )
+    plt = load_pyplot()
     fig, ax = plt.subplots(figsize=(7.5, 4.3))
     for cost in p_cfg.sensitivity_grid.call_costs:
         sub = grid_df[grid_df["call_cost"] == cost]

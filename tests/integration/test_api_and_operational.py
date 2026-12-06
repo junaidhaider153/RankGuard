@@ -456,3 +456,24 @@ def test_fresh_create_app_defaults_to_active_bundle(
     payload = resp.json()
     assert payload["status"] == "ready"
     assert payload["model_version"] == ACTIVE_BUNDLE == "v1.0.1"
+
+
+@pytest.mark.req("SVC-001", "NFR-004")
+def test_api_import_excludes_heavy_training_and_plotting_modules() -> None:
+    """P0-5: Importing rankguard.api must succeed without matplotlib/seaborn/pyarrow/imblearn."""
+    code = (
+        "import sys; "
+        "banned = ('matplotlib', 'seaborn', 'pyarrow', 'imblearn', 'typer', 'uvicorn'); "
+        "sys.meta_path.insert(0, type('Blocker', (), {'find_spec': classmethod("
+        "lambda cls, name, *a: (_ for _ in ()).throw(ModuleNotFoundError(name)) "
+        "if name.split('.')[0] in banned else None)})); "
+        "import rankguard.api; "
+        "assert hasattr(rankguard.api, 'create_app')"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
