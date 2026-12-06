@@ -45,6 +45,45 @@ def test_git_commit_provenance_strict_and_fallback(
     assert len(real_sha) >= 7 and real_sha != "uninitialized"
 
 
+@pytest.mark.req("NFR-003", "NFR-007")
+def test_git_commit_provenance_in_extracted_archive_without_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P0-4: Non-.git extracted archives with REVISION or PROVENANCE.md resolve without fail."""
+    import importlib.util
+    import zipfile
+
+    monkeypatch.delenv("RANKGUARD_ALLOW_NO_GIT", raising=False)
+
+    # 1. Bare tmp_path without .git/REVISION/PROVENANCE still fails loudly (S-01 preserved)
+    with pytest.raises(RuntimeError, match="Git commit provenance unavailable"):
+        get_git_commit_short(tmp_path)
+
+    # 2. Packaged tree with PROVENANCE.md baseline falls back without .git
+    pkg_dir = tmp_path / "pkg_tree"
+    pkg_dir.mkdir()
+    (pkg_dir / "pyproject.toml").write_text("[project]\nname='rankguard'\n", encoding="utf-8")
+    (pkg_dir / "PROVENANCE.md").write_text(
+        (ROOT / "PROVENANCE.md").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    assert get_git_commit_short(pkg_dir) == "086f699"
+
+    # 3. REVISION file takes priority over PROVENANCE fallback when .git is absent
+    (pkg_dir / "REVISION").write_text("abc1234\n", encoding="utf-8")
+    assert get_git_commit_short(pkg_dir) == "abc1234"
+
+    # 4. make_package archive embeds REVISION for clean zip extraction
+    spec = importlib.util.spec_from_file_location(
+        "make_package", ROOT / "scripts" / "make_package.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mp)
+    out_zip, _ = mp.build_source_package(ROOT, output_path=tmp_path / "src_pkg.zip")
+    with zipfile.ZipFile(out_zip) as zf:
+        assert "REVISION" in zf.namelist()
+
+
 @pytest.mark.req("GOV-001")
 def test_write_json_lf_and_gitattributes_and_frozen_checksums(tmp_path: Path) -> None:
     out_p = write_json_lf(tmp_path / "sample.json", {"a": 1, "b": "two"})

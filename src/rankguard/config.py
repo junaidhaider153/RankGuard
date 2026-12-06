@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any, Literal
@@ -493,6 +494,21 @@ def get_git_commit_short(
         err_msg = proc.stderr.strip() or f"git rev-parse exited with code {proc.returncode}"
     except OSError as exc:
         err_msg = str(exc)
+
+    rev_file = resolved / "REVISION"
+    if rev_file.is_file():
+        rev_text = rev_file.read_text(encoding="utf-8").strip()
+        if re.fullmatch(r"[0-9a-fA-F]{7,40}", rev_text):
+            return rev_text
+
+    prov_file = resolved / "PROVENANCE.md"
+    if allow_no_git is None and (resolved / "pyproject.toml").is_file() and prov_file.is_file():
+        prov_match = re.search(
+            r"\*\*Baseline Commit \(short\)\*\*\s*\|\s*`([0-9a-fA-F]{7,40})`",
+            prov_file.read_text(encoding="utf-8"),
+        )
+        if prov_match:
+            return prov_match.group(1)
 
     if allow_fallback:
         return "uninitialized"

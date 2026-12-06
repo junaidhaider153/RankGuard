@@ -10,6 +10,7 @@ Usage: python scripts/make_package.py
 from __future__ import annotations
 
 import hashlib
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -78,6 +79,17 @@ def build_source_package(
                 continue
             zf.write(path, rel)
             sums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {rel}")
+        rev_proc = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=base,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if rev_proc.returncode == 0 and rev_proc.stdout.strip():
+            rev_bytes = (rev_proc.stdout.strip() + "\n").encode("utf-8")
+            zf.writestr("REVISION", rev_bytes)
+            sums.append(f"{hashlib.sha256(rev_bytes).hexdigest()}  REVISION")
         zf.writestr("source_checksums.sha256", "\n".join(sums) + "\n")
     return out, len(sums)
 

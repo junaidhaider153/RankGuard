@@ -4,16 +4,37 @@ Creates handover/rankguard-handover.zip containing everything the InvoZone brief
 artifact binaries, plus checksums.sha256 for every file. Excludes caches and the exploratory reports/preview/.
 Usage: python scripts/make_handover.py
 """
+
 from __future__ import annotations
 
 import hashlib
+import subprocess
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INCLUDE_FILES = ["README.md", "LICENSE", "pyproject.toml", "requirements.txt", "requirements-serve.txt",
-                 ".python-version", ".env.example", "Makefile", "CHANGELOG.md"]
-INCLUDE_DIRS = ["configs", "data/manifests", "src", "tests", "notebooks", "artifacts", "reports", "predictions", "docs"]
+INCLUDE_FILES = [
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
+    "requirements.txt",
+    "requirements-serve.txt",
+    ".python-version",
+    ".env.example",
+    "Makefile",
+    "CHANGELOG.md",
+]
+INCLUDE_DIRS = [
+    "configs",
+    "data/manifests",
+    "src",
+    "tests",
+    "notebooks",
+    "artifacts",
+    "reports",
+    "predictions",
+    "docs",
+]
 EXCLUDE_PARTS = {
     "__pycache__",
     ".ipynb_checkpoints",
@@ -50,6 +71,17 @@ def main() -> None:
                 continue
             z.write(p, rel)
             sums.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {rel}")
+        rev_proc = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if rev_proc.returncode == 0 and rev_proc.stdout.strip():
+            rev_bytes = (rev_proc.stdout.strip() + "\n").encode("utf-8")
+            z.writestr("REVISION", rev_bytes)
+            sums.append(f"{hashlib.sha256(rev_bytes).hexdigest()}  REVISION")
         z.writestr("checksums.sha256", "\n".join(sums) + "\n")
     binaries = [s for s in sums if s.endswith((".joblib", ".pkl"))]
     print(f"Created {out.relative_to(ROOT)}: {len(sums)} files ({len(binaries)} artifact binaries)")

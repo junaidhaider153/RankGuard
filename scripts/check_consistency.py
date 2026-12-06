@@ -54,6 +54,24 @@ for group, specs in pp["project"].get("optional-dependencies", {}).items():
                 maj = pin_v.split(".")[0]
                 if not (constraint.startswith(f">={maj_min}") or constraint.startswith(f">={maj}") or constraint.startswith(f"=={pin_v}")):
                     err(f"pyproject optional-dependencies.{group} '{spec}' does not align with pinned {pin_v}")
+import ast as _ast_req
+_req_pins_norm = {k.replace("_", "-"): v for k, v in all_pinned.items()}
+_dist_aliases = {"yaml": "pyyaml", "sklearn": "scikit-learn", "imblearn": "imbalanced-learn"}
+_test_ext_imports: set[str] = set()
+for _tp in sorted((ROOT / "tests").rglob("*.py")):
+    _tree = _ast_req.parse(_tp.read_text(encoding="utf-8"))
+    for _node in _ast_req.walk(_tree):
+        if isinstance(_node, _ast_req.Import):
+            for _a in _node.names:
+                _test_ext_imports.add(_a.name.split(".")[0])
+        elif isinstance(_node, _ast_req.ImportFrom) and _node.level == 0 and _node.module:
+            _test_ext_imports.add(_node.module.split(".")[0])
+for _mod in sorted(_test_ext_imports):
+    if _mod in sys.stdlib_module_names or _mod == "rankguard":
+        continue
+    _dist = _dist_aliases.get(_mod, _mod.lower().replace("_", "-"))
+    if _dist not in _req_pins_norm:
+        err(f"tests/ imports '{_mod}' ({_dist}) which is missing from requirements.txt / requirements-serve.txt")
 
 # ---- 3. Splits and budgets: config vs docs/AGENTS
 cfg = yaml.safe_load(read("configs/bank_marketing.yaml")); pol = yaml.safe_load(read("configs/policy_default.yaml"))

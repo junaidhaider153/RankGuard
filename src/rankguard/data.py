@@ -8,6 +8,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -33,10 +34,12 @@ from rankguard.validation import (
     DataContractError,
     FinalTestLockError,
     FrozenError,
+    SplitContractError,
     assert_no_final_test_rows,
     validate_freeze_for_final_test,
     validate_raw_columns,
     validate_record_id_order,
+    verify_split_manifest,
     write_split_manifest,
 )
 
@@ -70,7 +73,7 @@ class AcquisitionResult:
     byte_size: int
     total_rows: int
     dev_rows: int
-    acquisition_mode: Literal["uci_download", "manual_local_csv"]
+    acquisition_mode: Literal["uci_download", "manual_local_csv", "verify_only"]
 
 
 def compute_file_digest(path: Path) -> tuple[int, str]:
@@ -266,6 +269,37 @@ def _seal_partitions(
     return len(dev_df)
 
 
+def _verify_against_committed_manifests(
+    manifest_target: Path,
+    split_target: Path,
+    cfg: BankMarketingConfig,
+    *,
+    byte_size: int,
+    sha256: str,
+    total_rows: int,
+    raw_cols: list[str],
+) -> None:
+    """Verify downloaded/local raw data matches committed data & split manifests."""
+    if not manifest_target.is_file():
+        raise DataContractError(
+            f"Verify-only requires existing data manifest at {manifest_target}."
+        )
+    data_manifest = json.loads(manifest_target.read_text(encoding="utf-8"))
+    if data_manifest.get("sha256") != sha256 or data_manifest.get("byte_size") != byte_size:
+        raise DataContractError("Verify-only data_manifest mismatch against committed digest/size.")
+    if (
+        data_manifest.get("rows") != total_rows
+        or data_manifest.get("raw_columns") != len(raw_cols)
+        or data_manifest.get("column_names") != raw_cols
+    ):
+        raise DataContractError("Verify-only data_manifest schema/row-count mismatch.")
+    split_manifest = verify_split_manifest(split_target, cfg)
+    if split_manifest.data_sha256 != sha256:
+        raise SplitContractError(
+            f"Verify-only split_manifest data_sha256 ({split_manifest.data_sha256}) != {sha256}."
+        )
+
+
 def acquire_dataset(
     cfg: BankMarketingConfig | None = None,
     *,
@@ -275,6 +309,7 @@ def acquire_dataset(
     split_manifest_path: Path | None = None,
     force_download: bool = False,
     allow_invalidate_freeze: bool = False,
+    verify_only: bool = False,
     base_backoff_seconds: float = 1.0,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> AcquisitionResult:
@@ -283,7 +318,7 @@ def acquire_dataset(
     repo_root = root or get_repo_root()
 
     artifacts_dir = repo_root / "artifacts"
-    if not allow_invalidate_freeze and artifacts_dir.is_dir():
+    if not verify_only and not allow_invalidate_freeze and artifacts_dir.is_dir():
         existing_freezes = sorted(artifacts_dir.glob("*/freeze_manifest.json"))
         if existing_freezes:
             raise FrozenError(
@@ -298,6 +333,57 @@ def acquire_dataset(
     split_target = split_manifest_path or (repo_root / DEFAULT_SPLIT_MANIFEST_PATH)
     dev_target = repo_root / config.dataset.dev_frame_path
     sealed_target = repo_root / config.dataset.sealed_test_path
+
+    if verify_only:
+        if raw_csv_path is not None or (csv_target.is_file() and not force_download):
+            df, byte_size, sha256 = verify_and_load_raw_csv(csv_target, config)
+        else:
+            outer_bytes = _download_bytes_with_retries(
+                config.dataset.source_url,
+                timeout_seconds=config.dataset.download_timeout_seconds,
+                max_retries=config.dataset.download_max_retries,
+                base_backoff_seconds=base_backoff_seconds,
+                sleep_fn=sleep_fn,
+            )
+            csv_bytes = extract_member_from_nested_zip(
+                outer_bytes,
+                inner_archive=config.dataset.inner_archive,
+                member_path=config.dataset.member_path,
+            )
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_csv = Path(tmpdir) / Path(config.dataset.raw_local_path).name
+                tmp_csv.write_bytes(csv_bytes)
+                df, byte_size, sha256 = verify_and_load_raw_csv(tmp_csv, config)
+
+        raw_cols = [c for c in df.columns if c != config.dataset.metadata_id_column]
+        _verify_against_committed_manifests(
+            manifest_target,
+            split_target,
+            config,
+            byte_size=byte_size,
+            sha256=sha256,
+            total_rows=len(df),
+            raw_cols=raw_cols,
+        )
+        final_start, _ = config.splits.partitions.final_test
+        dev_df = df.iloc[0:final_start].copy()
+        dev_target.parent.mkdir(parents=True, exist_ok=True)
+        dev_df.to_parquet(dev_target, index=False, engine="pyarrow")
+        total_rows = len(df)
+        dev_rows = len(dev_df)
+        del df
+        return AcquisitionResult(
+            raw_csv_path=csv_target,
+            data_manifest_path=manifest_target,
+            split_manifest_path=split_target,
+            dev_parquet_path=dev_target,
+            sealed_parquet_path=sealed_target,
+            sha256=sha256,
+            byte_size=byte_size,
+            total_rows=total_rows,
+            dev_rows=dev_rows,
+            acquisition_mode="verify_only",
+        )
 
     if raw_csv_path is not None or (csv_target.is_file() and not force_download):
         mode: Literal["uci_download", "manual_local_csv"] = "manual_local_csv"

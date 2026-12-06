@@ -42,7 +42,7 @@ pip install -r requirements.txt; pip install -e .
 
 ### Verification & Common Commands
 ```bash
-rankguard acquire                                          # downloads, SHA-256 verifies & isolates [32950, 41188)
+rankguard acquire --verify-only                            # downloads/verifies SHA-256 & rebuilds dev.parquet post-freeze without touching sealed data or manifests
 python scripts/check_consistency.py                        # configs, pins, splits, notebook list, ADR/SRS integrity
 ruff check src tests && ruff format --check src tests      # lint & formatting
 mypy src                                                   # strict static typing

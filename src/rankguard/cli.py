@@ -81,6 +81,16 @@ def acquire(
             help="Explicitly allow re-acquisition even after a model freeze exists.",
         ),
     ] = False,
+    verify_only: Annotated[
+        bool,
+        typer.Option(
+            "--verify-only",
+            help=(
+                "Rebuild dev.parquet and verify hashes against committed manifests "
+                "without modifying manifests or writing sealed holdout data."
+            ),
+        ),
+    ] = False,
 ) -> None:
     """Acquire, SHA-256 verify, manifest, and seal the UCI Bank Marketing dataset."""
     root = get_repo_root()
@@ -92,6 +102,7 @@ def acquire(
             raw_csv_path=csv_path,
             force_download=force_download,
             allow_invalidate_freeze=i_understand_invalidates_freeze,
+            verify_only=verify_only,
         )
     except (DataContractError, SplitContractError, FrozenError) as exc:
         typer.secho(f"ERROR: {exc}", fg=typer.colors.RED, err=True)
@@ -101,7 +112,12 @@ def acquire(
     typer.echo(f"Raw CSV          : {result.raw_csv_path}")
     typer.echo(f"SHA-256 verified : {result.sha256} ({result.byte_size} bytes)")
     typer.echo(f"Development rows : {result.dev_rows} -> {result.dev_parquet_path}")
-    typer.echo(f"Sealed final test: written to {result.sealed_parquet_path} (locked)")
+    if result.acquisition_mode == "verify_only":
+        typer.echo(
+            "Sealed final test: skipped (verify-only left manifests & sealed block untouched)"
+        )
+    else:
+        typer.echo(f"Sealed final test: written to {result.sealed_parquet_path} (locked)")
     typer.echo(f"Data manifest    : {result.data_manifest_path}")
     typer.echo(f"Split manifest   : {result.split_manifest_path}")
 

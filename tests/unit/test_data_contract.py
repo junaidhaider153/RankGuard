@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import urllib.error
 import zipfile
 from pathlib import Path
 
+import pandas as pd
 import pytest
 import yaml
 from pydantic import ValidationError
@@ -15,6 +17,7 @@ from typer.testing import CliRunner
 
 from rankguard.cli import app
 from rankguard.config import (
+    BankMarketingConfig,
     get_repo_root,
     load_bank_marketing_config,
     load_configs,
@@ -30,6 +33,7 @@ from rankguard.validation import (
     DataContractError,
     FeatureContractError,
     FrozenError,
+    SplitContractError,
     get_set_a_columns,
     get_set_b_columns,
     validate_no_forbidden_columns,
@@ -223,3 +227,98 @@ def test_acquire_refuses_after_freeze(tmp_path: Path) -> None:
 
     with pytest.raises(FrozenError, match="after model freeze"):
         acquire_dataset(cfg, root=tmp_path)
+
+
+@pytest.mark.req("DATA-001", "DATA-004", "SPLIT-001")
+def test_acquire_verify_only_rebuilds_dev_without_modifying_manifests_or_sealing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P0-4: --verify-only rebuilds dev.parquet while manifests & sealed stay untouched."""
+    header = ";".join(RAW_EXPECTED_COLUMNS)
+    row_no = ";".join(
+        [
+            "30",
+            *(["unknown"] * 9),
+            "100",
+            "1",
+            "999",
+            "0",
+            "nonexistent",
+            *(["1.1"] * 5),
+            "no",
+        ]
+    )
+    row_yes = row_no[:-2] + "yes"
+    csv_text = "\n".join([header, *([row_no, row_yes] * 10)]) + "\n"
+    raw_csv = tmp_path / "raw_input.csv"
+    raw_bytes = csv_text.encode("utf-8")
+    raw_csv.write_bytes(raw_bytes)
+    raw_sha = hashlib.sha256(raw_bytes).hexdigest()
+
+    raw_cfg = load_bank_marketing_config().model_dump()
+    raw_cfg["dataset"]["expected_rows"] = 20
+    raw_cfg["dataset"]["expected_bytes"] = len(raw_bytes)
+    raw_cfg["dataset"]["expected_sha256"] = raw_sha
+    raw_cfg["splits"]["partitions"] = {
+        "train": [0, 10],
+        "calibration": [10, 13],
+        "policy_validation": [13, 16],
+        "final_test": [16, 20],
+    }
+    raw_cfg["splits"]["forward_folds"] = [
+        {"name": "fold_1", "train": [0, 4], "val": [4, 6]},
+        {"name": "fold_2", "train": [0, 6], "val": [6, 8]},
+        {"name": "fold_3", "train": [0, 8], "val": [8, 10]},
+    ]
+    small_cfg = BankMarketingConfig.model_validate(raw_cfg)
+
+    # Initial acquisition writes manifests and both parquets
+    init_res = acquire_dataset(small_cfg, root=tmp_path, raw_csv_path=raw_csv)
+    assert init_res.dev_rows == 16
+    dm_bytes = init_res.data_manifest_path.read_bytes()
+    sm_bytes = init_res.split_manifest_path.read_bytes()
+
+    # Simulate frozen clean checkout: freeze exists, interim & sealed absent
+    init_res.dev_parquet_path.unlink()
+    init_res.sealed_parquet_path.unlink()
+    freeze_dir = tmp_path / "artifacts" / "v1.0.1"
+    freeze_dir.mkdir(parents=True)
+    (freeze_dir / "freeze_manifest.json").write_text("{}", encoding="utf-8")
+
+    # Normal acquire is refused post-freeze
+    with pytest.raises(FrozenError, match="after model freeze"):
+        acquire_dataset(small_cfg, root=tmp_path, raw_csv_path=raw_csv)
+
+    # verify_only succeeds post-freeze, rebuilds dev.parquet, never touches manifests or sealed
+    ver_res = acquire_dataset(small_cfg, root=tmp_path, raw_csv_path=raw_csv, verify_only=True)
+    assert ver_res.acquisition_mode == "verify_only"
+    assert ver_res.dev_rows == 16
+    assert ver_res.dev_parquet_path.is_file()
+    assert not ver_res.sealed_parquet_path.exists()
+    assert ver_res.data_manifest_path.read_bytes() == dm_bytes
+    assert ver_res.split_manifest_path.read_bytes() == sm_bytes
+    rebuilt_dev = pd.read_parquet(ver_res.dev_parquet_path)
+    assert len(rebuilt_dev) == 16
+    assert rebuilt_dev["record_id"].tolist() == list(range(16))
+
+    # CLI wiring accepts --verify-only flag cleanly
+    monkeypatch.setattr("rankguard.cli.get_repo_root", lambda: tmp_path)
+    monkeypatch.setattr("rankguard.cli.load_bank_marketing_config", lambda: small_cfg)
+    cli_res = CliRunner().invoke(app, ["acquire", "--verify-only", "--csv-path", str(raw_csv)])
+    assert cli_res.exit_code == 0, cli_res.output
+    assert "Acquisition mode : verify_only" in cli_res.output
+    assert not ver_res.sealed_parquet_path.exists()
+
+    # Manifest tampering fails loudly in verify_only mode
+    bad_dm = json.loads(dm_bytes.decode("utf-8"))
+    bad_dm["sha256"] = "0" * 64
+    init_res.data_manifest_path.write_text(json.dumps(bad_dm), encoding="utf-8")
+    with pytest.raises(DataContractError, match="data_manifest mismatch"):
+        acquire_dataset(small_cfg, root=tmp_path, raw_csv_path=raw_csv, verify_only=True)
+
+    init_res.data_manifest_path.write_bytes(dm_bytes)
+    bad_sm = json.loads(sm_bytes.decode("utf-8"))
+    bad_sm["manifest_sha256"] = "0" * 64
+    init_res.split_manifest_path.write_text(json.dumps(bad_sm), encoding="utf-8")
+    with pytest.raises(SplitContractError, match="hash mismatch"):
+        acquire_dataset(small_cfg, root=tmp_path, raw_csv_path=raw_csv, verify_only=True)
