@@ -1,4 +1,8 @@
-"""FastAPI inference, readiness, batch-contract, and rollback endpoints."""
+"""FastAPI inference, readiness, batch-contract, and rollback endpoints.
+
+Run with ASGI factory mode (`uvicorn --factory rankguard.api:create_app`) so
+importing this module has no side effects (S-08).
+"""
 
 from __future__ import annotations
 
@@ -313,6 +317,3 @@ def create_app(
         return mgr.health_payload()
 
     return app
-
-
-app = create_app()

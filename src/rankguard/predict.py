@@ -8,9 +8,11 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -221,6 +223,37 @@ def finalize_bundle_directory(
     return bundle_dir
 
 
+@dataclass(frozen=True)
+class LoadedBundle:
+    """Immutable, verified model/policy/schema snapshot for atomic swaps (S-08)."""
+
+    active_version: str
+    model_version: str
+    manifest: dict[str, Any]
+    clf_pipeline: Any
+    calibrator: Any
+    reg_pipeline: Any
+    reg_metadata: dict[str, Any]
+    anomaly_detector: dict[str, Any]
+    feature_schema: dict[str, Any]
+    policy_spec: dict[str, Any]
+    reference_stats: dict[str, Any]
+    vocab_sets: dict[str, set[str]]
+    bundle_sha256_verified: bool
+    trusted_root_verified: bool
+    runtime_verified: bool
+    bundle_manifest_sha256: str
+
+
+@dataclass(frozen=True)
+class _BundleLoadError:
+    reason: str
+    active_version: str
+    bundle_sha256_verified: bool = False
+    trusted_root_verified: bool = False
+    runtime_verified: bool = False
+
+
 class BundleManager:
     """Hash-verified, runtime-checked artifact loader and unified inference engine."""
 
@@ -244,29 +277,107 @@ class BundleManager:
         )
         self.require_trusted_root = require_trusted_root
 
-        self.ready: bool = False
-        self.status_reason: str = "not_loaded"
-        self.active_version: str = "unknown"
-        self.bundle_sha256_verified: bool = False
-        self.trusted_root_verified: bool = False
-        self.runtime_verified: bool = False
+        self._swap_lock = threading.Lock()
+        self._bundle: LoadedBundle | None = None
+        self._status_reason: str = "not_loaded"
+        self._fail_state = _BundleLoadError(reason="not_loaded", active_version="unknown")
 
-        self.manifest: dict[str, Any] = {}
-        self.clf_pipeline: Any = None
-        self.calibrator: Any = None
-        self.reg_pipeline: Any = None
-        self.reg_metadata: dict[str, Any] = {}
-        self.anomaly_detector: dict[str, Any] = {}
-        self.feature_schema: dict[str, Any] = {}
-        self.policy_spec: dict[str, Any] = {}
-        self.reference_stats: dict[str, Any] = {}
-        self._vocab_sets: dict[str, set[str]] = {}
+    @property
+    def ready(self) -> bool:
+        return self._bundle is not None
 
-    def _fail(self, reason: str) -> bool:
-        self.ready = False
-        self.bundle_sha256_verified = False
-        self.trusted_root_verified = False
-        self.status_reason = reason
+    @property
+    def status_reason(self) -> str:
+        return "ready" if self._bundle is not None else self._status_reason
+
+    @property
+    def active_version(self) -> str:
+        snap = self._bundle
+        return snap.active_version if snap is not None else self._fail_state.active_version
+
+    @property
+    def bundle_sha256_verified(self) -> bool:
+        snap = self._bundle
+        return (
+            snap.bundle_sha256_verified
+            if snap is not None
+            else self._fail_state.bundle_sha256_verified
+        )
+
+    @property
+    def trusted_root_verified(self) -> bool:
+        snap = self._bundle
+        return (
+            snap.trusted_root_verified
+            if snap is not None
+            else self._fail_state.trusted_root_verified
+        )
+
+    @property
+    def runtime_verified(self) -> bool:
+        snap = self._bundle
+        return snap.runtime_verified if snap is not None else self._fail_state.runtime_verified
+
+    @property
+    def manifest(self) -> dict[str, Any]:
+        snap = self._bundle
+        return snap.manifest if snap is not None else {}
+
+    @property
+    def clf_pipeline(self) -> Any:
+        snap = self._bundle
+        return snap.clf_pipeline if snap is not None else None
+
+    @property
+    def calibrator(self) -> Any:
+        snap = self._bundle
+        return snap.calibrator if snap is not None else None
+
+    @property
+    def reg_pipeline(self) -> Any:
+        snap = self._bundle
+        return snap.reg_pipeline if snap is not None else None
+
+    @property
+    def reg_metadata(self) -> dict[str, Any]:
+        snap = self._bundle
+        return snap.reg_metadata if snap is not None else {}
+
+    @property
+    def anomaly_detector(self) -> dict[str, Any]:
+        snap = self._bundle
+        return snap.anomaly_detector if snap is not None else {}
+
+    @property
+    def feature_schema(self) -> dict[str, Any]:
+        snap = self._bundle
+        return snap.feature_schema if snap is not None else {}
+
+    @property
+    def policy_spec(self) -> dict[str, Any]:
+        snap = self._bundle
+        return snap.policy_spec if snap is not None else {}
+
+    @property
+    def reference_stats(self) -> dict[str, Any]:
+        snap = self._bundle
+        return snap.reference_stats if snap is not None else {}
+
+    @reference_stats.setter
+    def reference_stats(self, value: dict[str, Any]) -> None:
+        with self._swap_lock:
+            if self._bundle is not None:
+                self._bundle = replace(self._bundle, reference_stats=value)
+
+    @property
+    def _vocab_sets(self) -> dict[str, set[str]]:
+        snap = self._bundle
+        return snap.vocab_sets if snap is not None else {}
+
+    def _record_failure(self, err: _BundleLoadError) -> bool:
+        self._bundle = None
+        self._status_reason = err.reason
+        self._fail_state = err
         return False
 
     def _resolve_bundle_dir(self, version: str) -> Path:
@@ -280,16 +391,15 @@ class BundleManager:
             raise ValueError(f"path_traversal_rejected: '{version}' escapes bundles_root")
         return candidate
 
-    def load(
+    def _build_loaded_bundle(
         self,
         version: str | None = None,
         *,
         bundle_dir: Path | None = None,
         expected_freeze_sha256: str | None = None,
         require_trusted_root: bool | None = None,
-    ) -> bool:
-        """Load and verify external trust root, SHA-256 checksums, runtime, and joblibs."""
-        self.trusted_root_verified = False
+    ) -> tuple[LoadedBundle | None, _BundleLoadError | None]:
+        """Verify manifests, checksums, and runtime, returning an immutable `LoadedBundle`."""
         chosen_version = version or (
             self.store.get_active_bundle_version()
             if self.store is not None
@@ -299,11 +409,24 @@ class BundleManager:
             try:
                 target_dir = self._resolve_bundle_dir(chosen_version)
             except ValueError as exc:
-                self.active_version = chosen_version
-                return self._fail(str(exc))
+                return None, _BundleLoadError(reason=str(exc), active_version=chosen_version)
         else:
             target_dir = bundle_dir
-        self.active_version = chosen_version
+
+        def _err(
+            reason: str,
+            *,
+            sha_ok: bool = False,
+            trust_ok: bool = False,
+            rt_ok: bool = False,
+        ) -> tuple[None, _BundleLoadError]:
+            return None, _BundleLoadError(
+                reason=reason,
+                active_version=chosen_version,
+                bundle_sha256_verified=sha_ok,
+                trusted_root_verified=trust_ok,
+                runtime_verified=rt_ok,
+            )
 
         freeze_path = target_dir / "freeze_manifest.json"
         bundle_manifest_path = target_dir / "bundle_manifest.json"
@@ -315,35 +438,33 @@ class BundleManager:
         trusted_entry = self.trusted_bundles.get(chosen_version)
 
         if enforce_trust and not pinned_sha and trusted_entry is None:
-            return self._fail(
-                f"untrusted_bundle_version: no external trust root for '{chosen_version}'"
-            )
+            return _err(f"untrusted_bundle_version: no external trust root for '{chosen_version}'")
 
         if enforce_trust and not freeze_path.is_file():
-            return self._fail(
+            return _err(
                 f"missing_trusted_freeze_manifest: {freeze_path} required to verify trust root"
             )
 
         manifest_path = freeze_path if freeze_path.is_file() else bundle_manifest_path
-
         if not manifest_path.is_file():
-            return self._fail(f"missing_manifest: {manifest_path} not found")
+            return _err(f"missing_manifest: {manifest_path} not found")
 
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except Exception as exc:
-            return self._fail(f"corrupt_manifest: {exc}")
+            return _err(f"corrupt_manifest: {exc}")
 
+        trusted_ok = False
         if freeze_path.is_file() and (enforce_trust or pinned_sha or trusted_entry is not None):
             actual_canon_sha = canonical_freeze_sha256(manifest)
             if manifest.get("freeze_manifest_sha256") != actual_canon_sha:
-                return self._fail(
+                return _err(
                     "trusted_freeze_mismatch: freeze_manifest internal canonical digest mismatch"
                 )
             freeze_file_sha = sha256_file(freeze_path)
             if pinned_sha:
                 if pinned_sha not in (freeze_file_sha, actual_canon_sha):
-                    return self._fail(
+                    return _err(
                         f"trusted_freeze_mismatch: expected {pinned_sha[:12]} "
                         f"got file={freeze_file_sha[:12]} canon={actual_canon_sha[:12]}"
                     )
@@ -351,60 +472,61 @@ class BundleManager:
                 exp_file_sha = trusted_entry.get("freeze_manifest_file_sha256", "")
                 exp_canon_sha = trusted_entry.get("freeze_manifest_sha256", "")
                 if freeze_file_sha != exp_file_sha or actual_canon_sha != exp_canon_sha:
-                    return self._fail(
+                    return _err(
                         f"trusted_freeze_mismatch: '{chosen_version}' freeze_manifest "
                         "does not match committed trust root"
                     )
-            self.trusted_root_verified = True
+            trusted_ok = True
 
         artifacts = manifest.get("artifacts", {})
         if not isinstance(artifacts, dict) or not artifacts:
-            return self._fail("corrupt_manifest: missing 'artifacts' SHA-256 map")
+            return _err("corrupt_manifest: missing 'artifacts' SHA-256 map", trust_ok=trusted_ok)
 
-        if freeze_path.is_file() and bundle_manifest_path.is_file():
+        bm_data: dict[str, Any] | None = None
+        if bundle_manifest_path.is_file():
             try:
-                bm_artifacts = json.loads(bundle_manifest_path.read_text(encoding="utf-8")).get(
-                    "artifacts"
-                )
+                loaded_bm = json.loads(bundle_manifest_path.read_text(encoding="utf-8"))
+                if not isinstance(loaded_bm, dict):
+                    return _err(
+                        "corrupt_manifest: bundle_manifest must be an object",
+                        trust_ok=trusted_ok,
+                    )
+                bm_data = loaded_bm
             except Exception as exc:
-                return self._fail(f"corrupt_manifest: {exc}")
-            if bm_artifacts != artifacts:
-                return self._fail(
+                return _err(f"corrupt_manifest: {exc}", trust_ok=trusted_ok)
+            if freeze_path.is_file() and bm_data.get("artifacts") != artifacts:
+                return _err(
                     "bundle_freeze_manifest_mismatch: bundle_manifest artifacts "
-                    "differ from freeze_manifest"
+                    "differ from freeze_manifest",
+                    trust_ok=trusted_ok,
                 )
 
         for fname in REQUIRED_BUNDLE_FILES:
             if fname not in artifacts:
-                return self._fail(f"missing_artifact_hash: '{fname}' absent from manifest")
+                return _err(
+                    f"missing_artifact_hash: '{fname}' absent from manifest", trust_ok=trusted_ok
+                )
 
         for fname, expected_sha in artifacts.items():
             fpath = target_dir / fname
             if not fpath.is_file():
-                return self._fail(f"missing_artifact: {fpath} not found")
+                return _err(f"missing_artifact: {fpath} not found", trust_ok=trusted_ok)
             actual_sha = sha256_file(fpath)
             if actual_sha != expected_sha:
-                return self._fail(
-                    f"checksum_mismatch: {fname} expected {expected_sha[:12]} got {actual_sha[:12]}"
+                return _err(
+                    f"checksum_mismatch: {fname} expected {expected_sha[:12]} "
+                    f"got {actual_sha[:12]}",
+                    trust_ok=trusted_ok,
                 )
 
-        self.bundle_sha256_verified = True
-
-        # SVC-011: Verify Python minor & core ML package versions match manifest
         if self.bank_cfg.bundle.verify_runtime_versions:
             recorded: dict[str, Any] = dict(
                 manifest.get("runtime_versions") or manifest.get("library_versions", {})
             )
-            if freeze_path.is_file() and bundle_manifest_path.is_file():
-                try:
-                    bm_data = json.loads(bundle_manifest_path.read_text(encoding="utf-8"))
-                    bm_versions = bm_data.get("runtime_versions") or bm_data.get(
-                        "library_versions", {}
-                    )
-                    if isinstance(bm_versions, dict):
-                        recorded = {**recorded, **bm_versions}
-                except Exception as exc:
-                    return self._fail(f"corrupt_manifest: {exc}")
+            if freeze_path.is_file() and bm_data is not None:
+                bm_versions = bm_data.get("runtime_versions") or bm_data.get("library_versions", {})
+                if isinstance(bm_versions, dict):
+                    recorded = {**recorded, **bm_versions}
             installed = collect_runtime_versions(self.bank_cfg.bundle.runtime_packages)
             critical_keys = ("python", "scikit-learn", "numpy", "pandas", "scipy", "joblib")
             mismatches = [
@@ -413,38 +535,93 @@ class BundleManager:
                 if k in recorded and recorded.get(k) != installed.get(k)
             ]
             if mismatches:
-                self.runtime_verified = False
-                return self._fail(f"runtime_version_mismatch: {', '.join(mismatches)}")
-            self.runtime_verified = True
-        else:
-            self.runtime_verified = True
+                return _err(
+                    f"runtime_version_mismatch: {', '.join(mismatches)}",
+                    sha_ok=True,
+                    trust_ok=trusted_ok,
+                    rt_ok=False,
+                )
 
         try:
-            self.feature_schema = json.loads(
+            feature_schema = json.loads(
                 (target_dir / "feature_schema.json").read_text(encoding="utf-8")
             )
-            self.policy_spec = json.loads((target_dir / "policy.json").read_text(encoding="utf-8"))
-            self.reg_metadata = json.loads(
+            policy_spec = json.loads((target_dir / "policy.json").read_text(encoding="utf-8"))
+            reg_metadata = json.loads(
                 (target_dir / "reg_metadata.json").read_text(encoding="utf-8")
             )
-            self.reference_stats = json.loads(
+            reference_stats = json.loads(
                 (target_dir / "reference_stats.json").read_text(encoding="utf-8")
             )
-            self.clf_pipeline = joblib.load(target_dir / "clf_pipeline.joblib")
-            self.calibrator = joblib.load(target_dir / "calibrator.joblib")
-            self.reg_pipeline = joblib.load(target_dir / "reg_pipeline.joblib")
-            self.anomaly_detector = joblib.load(target_dir / "anomaly_detector.joblib")
+            clf_pipeline = joblib.load(target_dir / "clf_pipeline.joblib")
+            calibrator = joblib.load(target_dir / "calibrator.joblib")
+            reg_pipeline = joblib.load(target_dir / "reg_pipeline.joblib")
+            anomaly_detector = joblib.load(target_dir / "anomaly_detector.joblib")
         except Exception as exc:
-            return self._fail(f"corrupt_artifact: failed loading bundle files ({exc})")
+            return _err(
+                f"corrupt_artifact: failed loading bundle files ({exc})",
+                sha_ok=True,
+                trust_ok=trusted_ok,
+                rt_ok=True,
+            )
 
-        self.manifest = manifest
-        self._vocab_sets = {
+        model_version = str(
+            (bm_data or {}).get("model_version")
+            or manifest.get("model_version")
+            or manifest.get("freeze_version")
+            or chosen_version
+        )
+        vocab_sets = {
             col: set(levels)
-            for col, levels in self.feature_schema.get("categorical_vocabularies", {}).items()
+            for col, levels in feature_schema.get("categorical_vocabularies", {}).items()
         }
-        self.ready = True
-        self.status_reason = "ready"
-        return True
+        bm_hash = (
+            sha256_file(bundle_manifest_path)
+            if bundle_manifest_path.is_file()
+            else sha256_file(manifest_path)
+        )
+        snapshot = LoadedBundle(
+            active_version=chosen_version,
+            model_version=model_version,
+            manifest=manifest,
+            clf_pipeline=clf_pipeline,
+            calibrator=calibrator,
+            reg_pipeline=reg_pipeline,
+            reg_metadata=reg_metadata,
+            anomaly_detector=anomaly_detector,
+            feature_schema=feature_schema,
+            policy_spec=policy_spec,
+            reference_stats=reference_stats,
+            vocab_sets=vocab_sets,
+            bundle_sha256_verified=True,
+            trusted_root_verified=trusted_ok,
+            runtime_verified=True,
+            bundle_manifest_sha256=bm_hash,
+        )
+        return snapshot, None
+
+    def load(
+        self,
+        version: str | None = None,
+        *,
+        bundle_dir: Path | None = None,
+        expected_freeze_sha256: str | None = None,
+        require_trusted_root: bool | None = None,
+    ) -> bool:
+        """Load, verify, and atomically swap an immutable bundle snapshot (S-08)."""
+        with self._swap_lock:
+            snapshot, err = self._build_loaded_bundle(
+                version,
+                bundle_dir=bundle_dir,
+                expected_freeze_sha256=expected_freeze_sha256,
+                require_trusted_root=require_trusted_root,
+            )
+            if snapshot is None:
+                assert err is not None
+                return self._record_failure(err)
+            self._bundle = snapshot
+            self._status_reason = "ready"
+            return True
 
     def rollback(
         self,
@@ -454,7 +631,7 @@ class BundleManager:
         activated_by: str = "system",
         require_freeze: bool = True,
     ) -> bool:
-        """Verify target freeze manifest + bundle integrity, then switch active pointer."""
+        """Verify target once, swap atomically, and update registry only on success (S-08)."""
         target_dir = self._resolve_bundle_dir(target_version)
         if require_freeze:
             freeze_p = target_dir / "freeze_manifest.json"
@@ -462,66 +639,75 @@ class BundleManager:
                 raise RuntimeError(
                     f"Rollback aborted: bundle '{target_version}' lacks freeze_manifest.json."
                 )
-        candidate = BundleManager(
-            bundles_root=self.bundles_root,
-            store=None,
-            bank_cfg=self.bank_cfg,
-            policy_cfg=self.policy_cfg,
-            trusted_bundles=self.trusted_bundles,
-            require_trusted_root=self.require_trusted_root,
-        )
-        if not candidate.load(version=target_version):
-            raise RuntimeError(
-                f"Rollback aborted: bundle '{target_version}' failed verification "
-                f"({candidate.status_reason})."
-            )
-        if self.store is not None:
-            self.store.set_active_bundle_version(
-                target_version,
-                reason,
-                sha256_manifest=sha256_file(target_dir / "bundle_manifest.json"),
-                activated_by=activated_by,
-            )
-        return self.load(version=target_version)
+        with self._swap_lock:
+            snapshot, err = self._build_loaded_bundle(target_version)
+            if snapshot is None:
+                assert err is not None
+                raise RuntimeError(
+                    f"Rollback aborted: bundle '{target_version}' failed verification "
+                    f"({err.reason})."
+                )
+            prev_bundle, prev_reason = self._bundle, self._status_reason
+            self._bundle = snapshot
+            self._status_reason = "ready"
+            if self.store is not None:
+                try:
+                    self.store.set_active_bundle_version(
+                        target_version,
+                        reason,
+                        sha256_manifest=snapshot.bundle_manifest_sha256,
+                        activated_by=activated_by,
+                    )
+                except Exception:
+                    self._bundle = prev_bundle
+                    self._status_reason = prev_reason
+                    raise
+            return True
 
     def health_payload(self) -> dict[str, Any]:
         """Return `/health` status payload."""
-        if not self.ready:
+        bundle = self._bundle
+        if bundle is None:
             return {
                 "status": "not_ready",
-                "reason": self.status_reason,
-                "model_version": self.active_version,
-                "bundle_sha256_verified": self.bundle_sha256_verified,
-                "runtime_verified": self.runtime_verified,
+                "reason": self._status_reason,
+                "model_version": self._fail_state.active_version,
+                "bundle_sha256_verified": self._fail_state.bundle_sha256_verified,
+                "runtime_verified": self._fail_state.runtime_verified,
             }
         return {
             "status": "ready",
-            "model_version": str(self.manifest.get("model_version", self.active_version)),
-            "schema_version": str(self.feature_schema.get("schema_version", "unknown")),
-            "policy_version": str(self.policy_spec.get("policy_version", "unknown")),
+            "model_version": bundle.model_version,
+            "schema_version": str(bundle.feature_schema.get("schema_version", "unknown")),
+            "policy_version": str(bundle.policy_spec.get("policy_version", "unknown")),
             "storage_backend": "local" if self.store is not None else "none",
-            "bundle_sha256_verified": self.bundle_sha256_verified,
-            "trusted_root_verified": self.trusted_root_verified,
-            "runtime_verified": self.runtime_verified,
+            "bundle_sha256_verified": bundle.bundle_sha256_verified,
+            "trusted_root_verified": bundle.trusted_root_verified,
+            "runtime_verified": bundle.runtime_verified,
         }
 
-    def _score_valid_dataframe(self, valid_df: pd.DataFrame) -> dict[str, Any]:
+    def _score_valid_dataframe(
+        self, valid_df: pd.DataFrame, *, bundle: LoadedBundle | None = None
+    ) -> dict[str, Any]:
         """Score an already-validated, schema-aligned DataFrame."""
-        req_cols: list[str] = list(self.feature_schema["required_columns"])
+        snap = bundle or self._bundle
+        if snap is None:
+            raise RuntimeError(f"BundleManager is not ready: {self.status_reason}")
+        req_cols: list[str] = list(snap.feature_schema["required_columns"])
         X = valid_df[req_cols].copy()
 
-        probs = np.asarray(self.calibrator.predict_proba(X)[:, 1], dtype=float)
-        raw_dur = np.asarray(self.reg_pipeline.predict(X), dtype=float)
+        probs = np.asarray(snap.calibrator.predict_proba(X)[:, 1], dtype=float)
+        raw_dur = np.asarray(snap.reg_pipeline.predict(X), dtype=float)
         adj_dur = apply_bias_handling(
             raw_dur,
-            method=self.reg_metadata.get("chosen_bias_handling", "none"),
-            scale_factor=float(self.reg_metadata.get("scale_factor_fit_on_train_residuals", 1.0)),
-            duan_smear_factor=float(self.reg_metadata.get("duan_smear_factor_fit_on_train", 1.0)),
+            method=snap.reg_metadata.get("chosen_bias_handling", "none"),
+            scale_factor=float(snap.reg_metadata.get("scale_factor_fit_on_train_residuals", 1.0)),
+            duan_smear_factor=float(snap.reg_metadata.get("duan_smear_factor_fit_on_train", 1.0)),
         )
 
-        unseen_row_warns, unseen_summary = inspect_unseen_categories(X, self._vocab_sets)
+        unseen_row_warns, unseen_summary = inspect_unseen_categories(X, snap.vocab_sets)
         cf_summary = inspect_cross_field_warnings(X)
-        anom_res = score_anomalies(X, self.anomaly_detector)
+        anom_res = score_anomalies(X, snap.anomaly_detector)
 
         return {
             "probabilities": probs,
@@ -535,21 +721,22 @@ class BundleManager:
 
     def score_single(self, record: Mapping[str, Any]) -> dict[str, Any]:
         """Validate and score a single contact (no `selected` capacity flag)."""
-        if not self.ready:
+        bundle = self._bundle
+        if bundle is None:
             raise RuntimeError(f"BundleManager is not ready: {self.status_reason}")
 
         valid_df, _, valid_ids, errors = validate_inference_records(
             [record],
-            self.feature_schema,
-            strict_extra_fields=bool(self.feature_schema.get("strict_extra_fields", True)),
+            bundle.feature_schema,
+            strict_extra_fields=bool(bundle.feature_schema.get("strict_extra_fields", True)),
         )
         if errors or len(valid_df) != 1:
             raise ValueError("; ".join(f"{e.field}: {e.message} ({e.code})" for e in errors))
 
-        scored = self._score_valid_dataframe(valid_df)
+        scored = self._score_valid_dataframe(valid_df, bundle=bundle)
         prob = float(scored["probabilities"][0])
         dur = float(scored["durations_seconds"][0])
-        threshold = float(self.policy_spec.get("decision_threshold", 0.50))
+        threshold = float(bundle.policy_spec.get("decision_threshold", 0.50))
         anom_flag = bool(scored["anomaly_flags"][0])
         warnings: list[str] = [
             *scored["unseen_row_warnings"][0],
@@ -559,9 +746,9 @@ class BundleManager:
             warnings.append("anomaly_flag")
 
         pred_id = str(uuid.uuid4())
-        model_ver = str(self.manifest.get("model_version", self.active_version))
-        pol_ver = str(self.policy_spec.get("policy_version", "policy_v1.0.0"))
-        schema_ver = str(self.feature_schema.get("schema_version", "schema_v1.0.0"))
+        model_ver = bundle.model_version
+        pol_ver = str(bundle.policy_spec.get("policy_version", "policy_v1.0.0"))
+        schema_ver = str(bundle.feature_schema.get("schema_version", "schema_v1.0.0"))
 
         if self.store is not None:
             self.store.log_predictions(
@@ -603,23 +790,24 @@ class BundleManager:
         batch_id: str | None = None,
     ) -> dict[str, Any]:
         """Validate rows independently, score valid rows, and apply policy over valid rows only."""
-        if not self.ready:
+        bundle = self._bundle
+        if bundle is None:
             raise RuntimeError(f"BundleManager is not ready: {self.status_reason}")
 
         n_total = len(records)
         cap_frac = (
             float(capacity_override)
             if capacity_override is not None
-            else float(self.policy_spec.get("capacity_fraction", 0.20))
+            else float(bundle.policy_spec.get("capacity_fraction", 0.20))
         )
-        model_ver = str(self.manifest.get("model_version", self.active_version))
-        pol_ver = str(self.policy_spec.get("policy_version", "policy_v1.0.0"))
+        model_ver = bundle.model_version
+        pol_ver = str(bundle.policy_spec.get("policy_version", "policy_v1.0.0"))
         bid = batch_id or f"batch_{uuid.uuid4().hex[:12]}"
 
         valid_df, valid_row_indices, valid_ids, errors = validate_inference_records(
             records,
-            self.feature_schema,
-            strict_extra_fields=bool(self.feature_schema.get("strict_extra_fields", True)),
+            bundle.feature_schema,
+            strict_extra_fields=bool(bundle.feature_schema.get("strict_extra_fields", True)),
         )
         err_dicts = [e.model_dump() for e in errors]
 
@@ -639,14 +827,14 @@ class BundleManager:
                 "errors": err_dicts,
             }
 
-        scored = self._score_valid_dataframe(valid_df)
+        scored = self._score_valid_dataframe(valid_df, bundle=bundle)
         probs = scored["probabilities"]
         durs = scored["durations_seconds"]
-        rule: PolicyRule = self.policy_spec.get("default_rule", "expected_value_capped")
-        threshold = float(self.policy_spec.get("decision_threshold", 0.50))
-        pos_val = float(self.policy_spec.get("positive_value", 100.0))
-        call_cost = float(self.policy_spec.get("call_cost", 5.0))
-        handling_sec = float(self.policy_spec.get("handling_time_seconds", 30.0))
+        rule: PolicyRule = bundle.policy_spec.get("default_rule", "expected_value_capped")
+        threshold = float(bundle.policy_spec.get("decision_threshold", 0.50))
+        pos_val = float(bundle.policy_spec.get("positive_value", 100.0))
+        call_cost = float(bundle.policy_spec.get("call_cost", 5.0))
+        handling_sec = float(bundle.policy_spec.get("handling_time_seconds", 30.0))
 
         sel = select_batch(
             valid_ids,
@@ -753,13 +941,7 @@ class MockBundle(BundleManager):
 
     def __init__(self, *, version: str = "v1.0.0-mock") -> None:
         super().__init__(bundles_root=Path("."))
-        self.active_version = version
-        self.ready = True
-        self.status_reason = "ready"
-        self.bundle_sha256_verified = True
-        self.runtime_verified = True
-        self.manifest = {"model_version": version}
-        self.feature_schema = {
+        schema = {
             "schema_version": "schema_v1.0.0",
             "required_columns": list(
                 resolve_feature_columns(self.bank_cfg, variant="A_no_regime").input_columns
@@ -780,7 +962,7 @@ class MockBundle(BundleManager):
             },
             "categorical_vocabularies": {},
         }
-        self.policy_spec = {
+        policy_spec = {
             "policy_version": self.policy_cfg.policy.version,
             "default_rule": self.policy_cfg.policy.default_rule,
             "capacity_fraction": self.policy_cfg.policy.capacity_fraction,
@@ -789,6 +971,25 @@ class MockBundle(BundleManager):
             "decision_threshold": self.policy_cfg.policy.fixed_threshold_baseline,
             "handling_time_seconds": self.policy_cfg.policy.workload.fixed_handling_seconds,
         }
+        self._bundle = LoadedBundle(
+            active_version=version,
+            model_version=version,
+            manifest={"model_version": version},
+            clf_pipeline=None,
+            calibrator=None,
+            reg_pipeline=None,
+            reg_metadata={},
+            anomaly_detector={},
+            feature_schema=schema,
+            policy_spec=policy_spec,
+            reference_stats={},
+            vocab_sets={},
+            bundle_sha256_verified=True,
+            trusted_root_verified=True,
+            runtime_verified=True,
+            bundle_manifest_sha256="mock",
+        )
+        self._status_reason = "ready"
 
     def load(
         self,
@@ -801,7 +1002,10 @@ class MockBundle(BundleManager):
         del version, bundle_dir, expected_freeze_sha256, require_trusted_root
         return self.ready
 
-    def _score_valid_dataframe(self, valid_df: pd.DataFrame) -> dict[str, Any]:
+    def _score_valid_dataframe(
+        self, valid_df: pd.DataFrame, *, bundle: LoadedBundle | None = None
+    ) -> dict[str, Any]:
+        del bundle
         n = len(valid_df)
         ages = pd.to_numeric(valid_df["age"], errors="coerce").to_numpy(dtype=float)
         probs = np.clip(0.05 + (ages - 18.0) / 150.0, 0.01, 0.99)

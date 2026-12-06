@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from rankguard.config import get_repo_root
+
 DEFAULT_SQLITE_PATH = Path(".rankguard/telemetry.db")
 
 
@@ -22,14 +24,16 @@ class LocalSQLiteStore:
         *,
         default_bundle_version: str = "v1.0.0",
     ) -> None:
-        self.db_path = Path(db_path) if db_path is not None else DEFAULT_SQLITE_PATH
+        self.db_path = (
+            Path(db_path) if db_path is not None else (get_repo_root() / DEFAULT_SQLITE_PATH)
+        )
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._default_bundle_version = default_bundle_version
         self._init_schema()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=10.0)
         conn.row_factory = sqlite3.Row
         try:
             yield conn
