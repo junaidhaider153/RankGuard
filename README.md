@@ -37,7 +37,7 @@ The official file belongs at `data/raw/bank-additional-full.csv` (git-ignored). 
 `scripts/preview/01_dev_audit.py` and `02_forward_fold_spike.py` regenerate `reports/preview/*`. They profile **development rows only**; Phase 2 replaces them with package code.
 
 ## Limits
-Propensity is not uplift; economics are invented teaching assumptions; the data has no customer ID, full timestamp or label-maturity date. Data: Moro, Rita & Cortez (2014), UCI, DOI 10.24432/C5K306, CC BY 4.0.
+Propensity is not uplift; economics are invented teaching assumptions; the data has no customer ID, full timestamp or label-maturity date. Under default teaching economics (`value = 100`, `cost = 5`, break-even `p > 0.05`), `99.83%` of `policy_validation` rows clear break-even so **20% capacity—not EV—is the operative constraint** (`expected_value_capped_20pct == capacity_only_20pct`); moreover, `/predict-batch` caps batches at `1,000` rows per request so served batch selection achieves `10,985.0` (`lift = 1.5298`) across sequential 1,000-row chunks vs. `11,985.0` (`lift = 1.6311`) when pooled across all 4,119 rows. Data: Moro, Rita & Cortez (2014), UCI, DOI 10.24432/C5K306, CC BY 4.0.
 
 ## InvoZone Rubric Handover Map (Brief p. 23)
 | Brief Path / Artifact | RankGuard Location |

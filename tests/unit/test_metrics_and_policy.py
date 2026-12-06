@@ -7,6 +7,8 @@ import pytest
 
 from rankguard.policy import (
     call_none_baseline,
+    compute_ev_breakeven_sensitivity,
+    evaluate_batched_policy_validation,
     evaluate_policy_metrics,
     random_baseline,
     run_sensitivity_grid,
@@ -126,3 +128,39 @@ def test_policy_rules_baselines_and_sensitivity_grid() -> None:
         record_ids, y, p, call_costs=(2.0, 5.0, 10.0), capacities=(0.10, 0.20, 0.30)
     )
     assert len(grid) == 9
+
+
+def test_batched_policy_evaluation_and_ev_breakeven_sensitivity() -> None:
+    record_ids = np.arange(1, 26, dtype=np.int64)
+    y = np.array(([1, 0, 0, 0, 0] * 5), dtype=np.int64)
+    probs = np.linspace(0.30, 0.04, 25)
+
+    batched = evaluate_batched_policy_validation(
+        record_ids,
+        y,
+        probs,
+        batch_size=10,
+        capacity_fraction=0.20,
+        value_per_positive=100.0,
+        cost_per_selected_call=5.0,
+    )
+    assert batched["n_batches"] == 3
+    assert [c["n_rows"] for c in batched["chunks"]] == [10, 10, 5]
+    assert batched["total_selected"] == 2 + 2 + 1
+    assert batched["lift_summary"]["mean"] is not None
+
+    sens = compute_ev_breakeven_sensitivity(
+        record_ids,
+        y,
+        probs,
+        breakeven_thresholds=(0.02, 0.05, 0.25, 0.28, 0.50),
+        capacity_fraction=0.20,
+        value_per_positive=100.0,
+    )
+    assert sens["first_ev_binding_breakeven_probability"] == pytest.approx(0.28)
+    by_p = {r["breakeven_probability"]: r for r in sens["curve"]}
+    assert by_p[0.05]["binding_constraint"] == "capacity"
+    assert by_p[0.25]["binding_constraint"] == "tied"
+    assert by_p[0.28]["binding_constraint"] == "expected_value"
+    assert by_p[0.50]["binding_constraint"] == "expected_value"
+    assert by_p[0.50]["selected_count"] == 0

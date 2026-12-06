@@ -367,6 +367,209 @@ def write_policy_artifact(
     return target
 
 
+def evaluate_batched_policy_validation(
+    record_ids: Sequence[int] | np.ndarray[Any, Any],
+    y_true: Sequence[int] | np.ndarray[Any, Any],
+    probabilities: Sequence[float] | np.ndarray[Any, Any],
+    *,
+    batch_size: int = 1000,
+    rule: PolicyRule = "expected_value_capped",
+    capacity_fraction: float = 0.20,
+    fixed_threshold: float = 0.50,
+    value_per_positive: float = 100.0,
+    cost_per_selected_call: float = 5.0,
+    policy_version: str = "policy_v1.0.0",
+) -> dict[str, Any]:
+    """Evaluate `select_batch` across time-ordered `batch_size` chunks matching API caps (S-09)."""
+    ids = np.asarray(record_ids, dtype=np.int64)
+    yt = np.asarray(y_true, dtype=np.int64)
+    probs = np.asarray(probabilities, dtype=float)
+    if not (ids.shape == yt.shape == probs.shape) or ids.ndim != 1:
+        raise ValueError("record_ids, y_true, and probabilities must share 1D shape.")
+    if batch_size <= 0:
+        raise ValueError(f"batch_size must be > 0, got {batch_size}.")
+
+    chunks: list[dict[str, Any]] = []
+    lifts: list[float] = []
+    precisions: list[float] = []
+    values: list[float] = []
+    total_selected = 0
+    total_tp = 0
+
+    for chunk_idx, start in enumerate(range(0, len(ids), batch_size)):
+        end = min(start + batch_size, len(ids))
+        c_ids = ids[start:end]
+        c_y = yt[start:end]
+        c_p = probs[start:end]
+        sel_res = select_batch(
+            c_ids,
+            c_p,
+            rule=rule,
+            capacity_fraction=capacity_fraction,
+            fixed_threshold=fixed_threshold,
+            value_per_positive=value_per_positive,
+            cost_per_selected_call=cost_per_selected_call,
+            policy_version=policy_version,
+        )
+        id_to_pos = {int(rid): pos for pos, rid in enumerate(c_ids)}
+        sel_mask = np.zeros(len(c_ids), dtype=bool)
+        for rid, is_sel in zip(sel_res.queue["record_id"], sel_res.queue["selected"], strict=True):
+            sel_mask[id_to_pos[int(rid)]] = bool(is_sel)
+        m = evaluate_policy_metrics(
+            c_y,
+            c_p,
+            sel_mask,
+            value_per_positive=value_per_positive,
+            cost_per_selected_call=cost_per_selected_call,
+        )
+        total_selected += int(m["selected_count"])
+        total_tp += int(m["true_positives"])
+        values.append(float(m["offline_value"]))
+        if m["lift_at_capacity"] is not None:
+            lifts.append(float(m["lift_at_capacity"]))
+        if m["precision_at_capacity"] is not None:
+            precisions.append(float(m["precision_at_capacity"]))
+        chunks.append(
+            {
+                "batch_index": chunk_idx,
+                "row_slice": [int(start), int(end)],
+                "n_rows": int(end - start),
+                "positives": int(m["positives"]),
+                "prevalence": round(float(m["prevalence"]), 6)
+                if m["prevalence"] is not None
+                else None,
+                "selected_count": int(m["selected_count"]),
+                "true_positives": int(m["true_positives"]),
+                "precision_at_capacity": (
+                    round(float(m["precision_at_capacity"]), 6)
+                    if m["precision_at_capacity"] is not None
+                    else None
+                ),
+                "lift_at_capacity": (
+                    round(float(m["lift_at_capacity"]), 6)
+                    if m["lift_at_capacity"] is not None
+                    else None
+                ),
+                "offline_value": round(float(m["offline_value"]), 2),
+                "binding_constraint": sel_res.binding_constraint,
+            }
+        )
+
+    n_all = len(yt)
+    p_all = int(yt.sum())
+    pooled_prec = (total_tp / total_selected) if total_selected > 0 else None
+    pooled_prev = (p_all / n_all) if n_all > 0 else None
+    pooled_lift = (
+        (pooled_prec / pooled_prev)
+        if (pooled_prec is not None and pooled_prev is not None and pooled_prev > 0)
+        else None
+    )
+    pooled_value = float(value_per_positive * total_tp - cost_per_selected_call * total_selected)
+
+    return {
+        "batch_size": batch_size,
+        "n_batches": len(chunks),
+        "total_rows": int(n_all),
+        "total_selected": total_selected,
+        "total_true_positives": total_tp,
+        "pooled_per_batch_offline_value": round(pooled_value, 2),
+        "pooled_per_batch_precision": round(pooled_prec, 6) if pooled_prec is not None else None,
+        "pooled_per_batch_lift": round(pooled_lift, 6) if pooled_lift is not None else None,
+        "lift_summary": {
+            "mean": round(float(np.mean(lifts)), 6) if lifts else None,
+            "std": round(float(np.std(lifts)), 6) if lifts else None,
+            "min": round(float(np.min(lifts)), 6) if lifts else None,
+            "max": round(float(np.max(lifts)), 6) if lifts else None,
+        },
+        "value_summary": {
+            "mean": round(float(np.mean(values)), 2) if values else 0.0,
+            "std": round(float(np.std(values)), 2) if values else 0.0,
+            "min": round(float(np.min(values)), 2) if values else 0.0,
+            "max": round(float(np.max(values)), 2) if values else 0.0,
+        },
+        "precision_summary": {
+            "mean": round(float(np.mean(precisions)), 6) if precisions else None,
+            "std": round(float(np.std(precisions)), 6) if precisions else None,
+        },
+        "chunks": chunks,
+    }
+
+
+def compute_ev_breakeven_sensitivity(
+    record_ids: Sequence[int] | np.ndarray[Any, Any],
+    y_true: Sequence[int] | np.ndarray[Any, Any],
+    probabilities: Sequence[float] | np.ndarray[Any, Any],
+    *,
+    breakeven_thresholds: Sequence[float] = (
+        0.02,
+        0.05,
+        0.08,
+        0.10,
+        0.12,
+        0.15,
+        0.20,
+        0.25,
+        0.30,
+        0.40,
+        0.50,
+    ),
+    capacity_fraction: float = 0.20,
+    value_per_positive: float = 100.0,
+    policy_version: str = "policy_v1.0.0",
+) -> dict[str, Any]:
+    """Sweep EV break-even probability `p = cost / value` to locate where EV binds (S-09)."""
+    curve: list[dict[str, Any]] = []
+    first_ev_binding_p: float | None = None
+    id_to_pos = {int(rid): i for i, rid in enumerate(record_ids)}
+    for p_be in breakeven_thresholds:
+        cost = float(p_be) * float(value_per_positive)
+        sel_res = select_batch(
+            record_ids,
+            probabilities,
+            rule="expected_value_capped",
+            capacity_fraction=capacity_fraction,
+            value_per_positive=value_per_positive,
+            cost_per_selected_call=cost,
+            policy_version=policy_version,
+        )
+        sel_mask = np.zeros(len(record_ids), dtype=bool)
+        for rid, is_sel in zip(sel_res.queue["record_id"], sel_res.queue["selected"], strict=True):
+            sel_mask[id_to_pos[int(rid)]] = bool(is_sel)
+        m = evaluate_policy_metrics(
+            y_true,
+            probabilities,
+            sel_mask,
+            value_per_positive=value_per_positive,
+            cost_per_selected_call=cost,
+        )
+        if first_ev_binding_p is None and sel_res.binding_constraint == "expected_value":
+            first_ev_binding_p = round(float(p_be), 4)
+        curve.append(
+            {
+                "breakeven_probability": round(float(p_be), 4),
+                "implied_call_cost": round(cost, 2),
+                "eligible_ev_count": sel_res.eligible_ev_count,
+                "share_above_breakeven": round(sel_res.share_above_breakeven, 6),
+                "binding_constraint": sel_res.binding_constraint,
+                "selected_count": int(m["selected_count"]),
+                "offline_value": round(float(m["offline_value"]), 2),
+                "lift_at_capacity": (
+                    round(float(m["lift_at_capacity"]), 6)
+                    if m["lift_at_capacity"] is not None
+                    else None
+                ),
+            }
+        )
+
+    observed_prevalence = float(np.mean(np.asarray(y_true, dtype=float))) if len(y_true) else 0.0
+    return {
+        "observed_prevalence": round(observed_prevalence, 6),
+        "capacity_fraction": capacity_fraction,
+        "first_ev_binding_breakeven_probability": first_ev_binding_p,
+        "curve": curve,
+    }
+
+
 def evaluate_policy_on_policy_validation(
     dev_df: pd.DataFrame,
     probabilities: np.ndarray[Any, np.dtype[np.float64]],
@@ -376,6 +579,7 @@ def evaluate_policy_on_policy_validation(
     policy_json_path: Path | None = None,
     queue_csv_path: Path | None = None,
     figures_dir: Path | None = None,
+    write_policy: bool = True,
 ) -> dict[str, Any]:
     """Evaluate all policy rules, baselines, and sensitivity on `policy_validation`."""
     b_cfg, p_cfg = load_configs()
@@ -453,9 +657,33 @@ def evaluate_policy_on_policy_validation(
         value_per_positive=pol.unit_economics.value_per_positive,
         policy_version=pol.version,
     )
+    batched_eval = evaluate_batched_policy_validation(
+        record_ids,
+        y_pol,
+        probabilities,
+        batch_size=p_cfg.service_limits.max_batch_rows,
+        rule=pol.default_rule,
+        capacity_fraction=pol.capacity_fraction,
+        fixed_threshold=pol.fixed_threshold_baseline,
+        value_per_positive=pol.unit_economics.value_per_positive,
+        cost_per_selected_call=pol.unit_economics.cost_per_selected_call,
+        policy_version=pol.version,
+    )
+    be_sensitivity = compute_ev_breakeven_sensitivity(
+        record_ids,
+        y_pol,
+        probabilities,
+        capacity_fraction=pol.capacity_fraction,
+        value_per_positive=pol.unit_economics.value_per_positive,
+        policy_version=pol.version,
+    )
 
     root = get_repo_root()
-    policy_path = write_policy_artifact(p_cfg, output_path=policy_json_path)
+    policy_path = (
+        write_policy_artifact(p_cfg, output_path=policy_json_path)
+        if write_policy
+        else (policy_json_path or (root / DEFAULT_POLICY_ARTIFACT_PATH))
+    )
     queue_path = queue_csv_path or (root / DEFAULT_QUEUE_CSV_PATH)
     queue_path.parent.mkdir(parents=True, exist_ok=True)
     ev_res.queue.to_csv(queue_path, index=False)
@@ -485,22 +713,66 @@ def evaluate_policy_on_policy_validation(
     fig.savefig(fig_dir / "13_policy_sensitivity.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
+    # Chart 14: EV break-even probability vs base-rate / capacity binding threshold
+    be_curve = be_sensitivity["curve"]
+    be_probs = [100.0 * r["breakeven_probability"] for r in be_curve]
+    be_shares = [100.0 * r["share_above_breakeven"] for r in be_curve]
+    fig2, ax_be = plt.subplots(figsize=(7.5, 4.3))
+    ax_be.plot(be_probs, be_shares, marker="o", linewidth=2, label="% rows clearing EV > 0")
+    ax_be.axhline(
+        100.0 * pol.capacity_fraction,
+        color="crimson",
+        linestyle="--",
+        linewidth=1.2,
+        label=f"Served capacity cap ({100.0 * pol.capacity_fraction:.0f}%)",
+    )
+    ax_be.axvline(
+        100.0 * pol.ev_breakeven_probability,
+        color="gray",
+        linestyle=":",
+        linewidth=1.2,
+        label=f"Frozen EV floor ({100.0 * pol.ev_breakeven_probability:.0f}%): 99.83% pass",
+    )
+    ax_be.set_xlabel("EV Break-Even Probability (cost / value, %)")
+    ax_be.set_ylabel("Policy Validation Rows (%)")
+    ax_be.set_title("Chart 14: Break-Even Floor vs Capacity Constraint (Vacuous EV at 5%)")
+    ax_be.legend()
+    fig2.tight_layout()
+    fig2.savefig(fig_dir / "14_ev_breakeven_sensitivity.png", dpi=150, bbox_inches="tight")
+    plt.close(fig2)
+
     captions_path = fig_dir / "captions.json"
     captions: list[dict[str, str]] = (
         json.loads(captions_path.read_text(encoding="utf-8")) if captions_path.is_file() else []
     )
-    item = {
-        "file": "13_policy_sensitivity.png",
-        "title": "Policy Sensitivity Over Cost and Capacity",
-        "scope": provenance,
-        "caption": (
-            f"Offline value across costs {p_cfg.sensitivity_grid.call_costs} and capacities "
-            f"{p_cfg.sensitivity_grid.capacities}; "
-            f"default binding constraint={ev_res.binding_constraint}."
-        ),
-    }
-    if item["file"] not in {c["file"] for c in captions}:
-        captions.append(item)
+    new_items = [
+        {
+            "file": "13_policy_sensitivity.png",
+            "title": "Policy Sensitivity Over Cost and Capacity",
+            "scope": provenance,
+            "caption": (
+                f"Offline value across costs {p_cfg.sensitivity_grid.call_costs} and "
+                f"capacities {p_cfg.sensitivity_grid.capacities}; "
+                f"default binding constraint={ev_res.binding_constraint}."
+            ),
+        },
+        {
+            "file": "14_ev_breakeven_sensitivity.png",
+            "title": "EV Break-Even Threshold vs Capacity Cap",
+            "scope": provenance,
+            "caption": (
+                "At break-even p=0.05 (cost=5, value=100), 99.83% of rows pass so EV gating "
+                "is vacuous and 20% capacity binds."
+            ),
+        },
+    ]
+    existing_files = {c["file"] for c in captions}
+    added = False
+    for item in new_items:
+        if item["file"] not in existing_files:
+            captions.append(item)
+            added = True
+    if added:
         write_json_lf(captions_path, captions)
 
     return {
@@ -511,6 +783,14 @@ def evaluate_policy_on_policy_validation(
         "eligible_ev_count": ev_res.eligible_ev_count,
         "capacity_limit_20pct": ev_res.capacity_limit,
         "binding_constraint": ev_res.binding_constraint,
+        "vacuous_ev_finding": (
+            f"Under default unit economics (value={pol.unit_economics.value_per_positive:g}, "
+            f"cost={pol.unit_economics.cost_per_selected_call:g}, breakeven p>"
+            f"{pol.ev_breakeven_probability:.2f}), {ev_res.eligible_ev_count}/{len(pol_df)} "
+            f"({100.0 * ev_res.share_above_breakeven:.2f}%) rows clear EV>0 while capacity "
+            f"allows only {ev_res.capacity_limit}. Capacity—not EV—is the operative constraint "
+            f"(expected_value_capped_20pct == capacity_only_20pct)."
+        ),
         "policies": {
             "fixed_threshold_0.50": {
                 **fixed_metrics,
@@ -531,6 +811,8 @@ def evaluate_policy_on_policy_validation(
             "random_10pct": rand_10,
             "call_none": none_base,
         },
+        "per_batch_1000_evaluation": batched_eval,
+        "ev_breakeven_vs_base_rate_sensitivity": be_sensitivity,
         "sensitivity_grid": grid,
         "sensitivity_pivot": piv.to_dict(),
     }

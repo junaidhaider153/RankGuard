@@ -151,6 +151,14 @@ def test_frozen_estimator_calibration_does_not_refit_base_and_guards_final_test(
     )
     assert sum(bins["bin_counts"]) == 5
 
+    # Sparse upper tail bins (< 30 rows) merge cleanly so every bin satisfies n >= 30
+    rng = np.random.default_rng(7)
+    y_big = rng.integers(0, 2, size=120)
+    p_big = np.concatenate([rng.uniform(0.01, 0.15, size=105), rng.uniform(0.60, 0.98, size=15)])
+    merged_bins = compute_reliability_bins(y_big, p_big, n_bins=10, min_bin_count=30)
+    assert sum(merged_bins["bin_counts"]) == 120
+    assert all(cnt >= 30 for cnt in merged_bins["bin_counts"])
+
     leaky_df = df.copy()
     leaky_df.loc[leaky_df.index[-1], "record_id"] = cfg.splits.partitions.final_test[0]
     with pytest.raises(FinalTestLockError):

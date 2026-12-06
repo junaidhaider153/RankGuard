@@ -14,7 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.frozen import FrozenEstimator
 
 from rankguard.config import (
@@ -89,25 +89,66 @@ def compute_reliability_bins(
     y_prob: np.ndarray[Any, np.dtype[np.float64]],
     *,
     n_bins: int = 10,
+    min_bin_count: int = 30,
 ) -> dict[str, Any]:
-    """Compute reliability curve coordinates plus explicit sample counts per bin."""
-    prob_true, prob_pred = calibration_curve(y_true, y_prob, n_bins=n_bins, strategy="uniform")
+    """Compute reliability curve coordinates merging bins with `< min_bin_count` rows (S-09)."""
+    yt = np.asarray(y_true, dtype=np.int64)
+    yp = np.asarray(y_prob, dtype=float)
     edges = np.linspace(0.0, 1.0, n_bins + 1)
-    bin_counts: list[int] = []
-    bin_positives: list[int] = []
+    bins: list[list[float | int]] = []
     for lo, hi in zip(edges[:-1], edges[1:], strict=True):
-        mask = (y_prob >= lo) & (y_prob <= hi if hi == 1.0 else y_prob < hi)
+        mask = (yp >= lo) & (yp <= hi if hi == 1.0 else yp < hi)
         cnt = int(mask.sum())
         if cnt > 0:
-            bin_counts.append(cnt)
-            bin_positives.append(int(y_true[mask].sum()))
+            bins.append(
+                [
+                    float(lo),
+                    float(hi),
+                    cnt,
+                    int(yt[mask].sum()),
+                    float(yp[mask].sum()),
+                ]
+            )
+
+    raw_counts = [int(b[2]) for b in bins]
+    while len(bins) > 1 and min(int(b[2]) for b in bins) < min_bin_count:
+        smallest_idx = min(range(len(bins)), key=lambda idx: int(bins[idx][2]))
+        if smallest_idx == 0:
+            neighbor_idx = 1
+        elif smallest_idx == len(bins) - 1:
+            neighbor_idx = len(bins) - 2
+        else:
+            left_cnt = int(bins[smallest_idx - 1][2])
+            right_cnt = int(bins[smallest_idx + 1][2])
+            neighbor_idx = smallest_idx - 1 if left_cnt <= right_cnt else smallest_idx + 1
+
+        lo_idx, hi_idx = sorted((smallest_idx, neighbor_idx))
+        left_b = bins[lo_idx]
+        right_b = bins[hi_idx]
+        merged: list[float | int] = [
+            float(left_b[0]),
+            float(right_b[1]),
+            int(left_b[2]) + int(right_b[2]),
+            int(left_b[3]) + int(right_b[3]),
+            float(left_b[4]) + float(right_b[4]),
+        ]
+        bins = [*bins[:lo_idx], merged, *bins[hi_idx + 1 :]]
+
+    bin_counts = [int(b[2]) for b in bins]
+    bin_positives = [int(b[3]) for b in bins]
+    prob_true = [round(float(b[3]) / int(b[2]), 6) for b in bins]
+    prob_pred = [round(float(b[4]) / int(b[2]), 6) for b in bins]
+    bin_edges = [[round(float(b[0]), 4), round(float(b[1]), 4)] for b in bins]
     return {
         "n_bins_requested": n_bins,
+        "min_bin_count": min_bin_count,
         "n_bins_nonempty": len(bin_counts),
-        "prob_true": [round(float(x), 6) for x in prob_true],
-        "prob_pred": [round(float(x), 6) for x in prob_pred],
+        "prob_true": prob_true,
+        "prob_pred": prob_pred,
         "bin_counts": bin_counts,
         "bin_positives": bin_positives,
+        "bin_edges": bin_edges,
+        "raw_unmerged_bin_counts": raw_counts,
     }
 
 
@@ -231,8 +272,12 @@ def run_calibration_and_save(
         cal_rel["prob_pred"], cal_rel["prob_true"], cal_rel["bin_counts"], strict=True
     ):
         ax1.annotate(f"n={cnt}", (px, py), textcoords="offset points", xytext=(0, 6), fontsize=8)
-    ax1.set_xlim(0.0, 0.35)
-    ax1.set_ylim(0.0, 0.35)
+    max_axis = max(
+        0.35,
+        max(cal_rel["prob_pred"] + raw_rel["prob_pred"] + cal_rel["prob_true"]) + 0.05,
+    )
+    ax1.set_xlim(0.0, min(1.0, max_axis))
+    ax1.set_ylim(0.0, min(1.0, max_axis))
     ax1.set_xlabel("Mean predicted probability")
     ax1.set_ylabel("Observed fraction of positives")
     ax1.set_title("Policy Validation Reliability Diagram")

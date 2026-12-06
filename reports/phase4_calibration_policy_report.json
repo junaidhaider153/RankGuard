@@ -296,30 +296,43 @@
     "policy_validation_reliability": {
       "raw": {
         "n_bins_requested": 10,
-        "n_bins_nonempty": 9,
+        "min_bin_count": 30,
+        "n_bins_nonempty": 3,
         "prob_true": [
           0.115849,
-          0.333333,
-          1.0,
-          0.333333,
-          0.5,
-          0.333333,
-          0.0,
-          0.5,
+          0.451613,
           0.322581
         ],
         "prob_pred": [
           0.047283,
-          0.195412,
-          0.22591,
-          0.368245,
-          0.409019,
-          0.539427,
-          0.779793,
-          0.853201,
+          0.430831,
           0.967257
         ],
         "bin_counts": [
+          4057,
+          31,
+          31
+        ],
+        "bin_positives": [
+          470,
+          14,
+          10
+        ],
+        "bin_edges": [
+          [
+            0.0,
+            0.1
+          ],
+          [
+            0.1,
+            0.9
+          ],
+          [
+            0.9,
+            1.0
+          ]
+        ],
+        "raw_unmerged_bin_counts": [
           4057,
           3,
           4,
@@ -329,45 +342,47 @@
           1,
           4,
           31
-        ],
-        "bin_positives": [
-          470,
-          1,
-          4,
-          4,
-          2,
-          1,
-          0,
-          2,
-          10
         ]
       },
       "calibrated": {
         "n_bins_requested": 10,
-        "n_bins_nonempty": 9,
+        "min_bin_count": 30,
+        "n_bins_nonempty": 3,
         "prob_true": [
           0.096529,
           0.137385,
-          0.473684,
-          0.333333,
-          0.0,
-          0.4,
-          0.333333,
-          0.5,
-          0.2
+          0.37931
         ],
         "prob_pred": [
           0.093083,
           0.105517,
-          0.264031,
-          0.342324,
-          0.484517,
-          0.565571,
-          0.66203,
-          0.75194,
-          0.816442
+          0.542803
         ],
         "bin_counts": [
+          2103,
+          1958,
+          58
+        ],
+        "bin_positives": [
+          203,
+          269,
+          22
+        ],
+        "bin_edges": [
+          [
+            0.0,
+            0.1
+          ],
+          [
+            0.1,
+            0.2
+          ],
+          [
+            0.2,
+            0.9
+          ]
+        ],
+        "raw_unmerged_bin_counts": [
           2103,
           1958,
           19,
@@ -377,17 +392,6 @@
           9,
           10,
           10
-        ],
-        "bin_positives": [
-          203,
-          269,
-          9,
-          1,
-          0,
-          2,
-          3,
-          5,
-          2
         ]
       }
     },
@@ -405,6 +409,7 @@
     "eligible_ev_count": 4112,
     "capacity_limit_20pct": 823,
     "binding_constraint": "capacity",
+    "vacuous_ev_finding": "Under default unit economics (value=100, cost=5, breakeven p>0.05), 4112/4119 (99.83%) rows clear EV>0 while capacity allows only 823. Capacity\u2014not EV\u2014is the operative constraint (expected_value_capped_20pct == capacity_only_20pct).",
     "policies": {
       "fixed_threshold_0.50": {
         "n_valid": 4119,
@@ -492,6 +497,231 @@
         "lift_at_capacity": null,
         "offline_value": 0.0
       }
+    },
+    "per_batch_1000_evaluation": {
+      "batch_size": 1000,
+      "n_batches": 5,
+      "total_rows": 4119,
+      "total_selected": 823,
+      "total_true_positives": 151,
+      "pooled_per_batch_offline_value": 10985.0,
+      "pooled_per_batch_precision": 0.183475,
+      "pooled_per_batch_lift": 1.529826,
+      "lift_summary": {
+        "mean": 1.593357,
+        "std": 0.456543,
+        "min": 1.034783,
+        "max": 2.142857
+      },
+      "value_summary": {
+        "mean": 2197.0,
+        "std": 2082.6,
+        "min": -15.0,
+        "max": 5900.0
+      },
+      "precision_summary": {
+        "mean": 0.158696,
+        "std": 0.105374
+      },
+      "chunks": [
+        {
+          "batch_index": 0,
+          "row_slice": [
+            0,
+            1000
+          ],
+          "n_rows": 1000,
+          "positives": 92,
+          "prevalence": 0.092,
+          "selected_count": 200,
+          "true_positives": 39,
+          "precision_at_capacity": 0.195,
+          "lift_at_capacity": 2.119565,
+          "offline_value": 2900.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 1,
+          "row_slice": [
+            1000,
+            2000
+          ],
+          "n_rows": 1000,
+          "positives": 278,
+          "prevalence": 0.278,
+          "selected_count": 200,
+          "true_positives": 69,
+          "precision_at_capacity": 0.345,
+          "lift_at_capacity": 1.241007,
+          "offline_value": 5900.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 2,
+          "row_slice": [
+            2000,
+            3000
+          ],
+          "n_rows": 1000,
+          "positives": 63,
+          "prevalence": 0.063,
+          "selected_count": 200,
+          "true_positives": 18,
+          "precision_at_capacity": 0.09,
+          "lift_at_capacity": 1.428571,
+          "offline_value": 800.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 3,
+          "row_slice": [
+            3000,
+            4000
+          ],
+          "n_rows": 1000,
+          "positives": 56,
+          "prevalence": 0.056,
+          "selected_count": 200,
+          "true_positives": 24,
+          "precision_at_capacity": 0.12,
+          "lift_at_capacity": 2.142857,
+          "offline_value": 1400.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 4,
+          "row_slice": [
+            4000,
+            4119
+          ],
+          "n_rows": 119,
+          "positives": 5,
+          "prevalence": 0.042017,
+          "selected_count": 23,
+          "true_positives": 1,
+          "precision_at_capacity": 0.043478,
+          "lift_at_capacity": 1.034783,
+          "offline_value": -15.0,
+          "binding_constraint": "capacity"
+        }
+      ]
+    },
+    "ev_breakeven_vs_base_rate_sensitivity": {
+      "observed_prevalence": 0.119932,
+      "capacity_fraction": 0.2,
+      "first_ev_binding_breakeven_probability": 0.12,
+      "curve": [
+        {
+          "breakeven_probability": 0.02,
+          "implied_call_cost": 2.0,
+          "eligible_ev_count": 4119,
+          "share_above_breakeven": 1.0,
+          "binding_constraint": "capacity",
+          "selected_count": 823,
+          "offline_value": 14454.0,
+          "lift_at_capacity": 1.631139
+        },
+        {
+          "breakeven_probability": 0.05,
+          "implied_call_cost": 5.0,
+          "eligible_ev_count": 4112,
+          "share_above_breakeven": 0.998301,
+          "binding_constraint": "capacity",
+          "selected_count": 823,
+          "offline_value": 11985.0,
+          "lift_at_capacity": 1.631139
+        },
+        {
+          "breakeven_probability": 0.08,
+          "implied_call_cost": 8.0,
+          "eligible_ev_count": 4043,
+          "share_above_breakeven": 0.981549,
+          "binding_constraint": "capacity",
+          "selected_count": 823,
+          "offline_value": 9516.0,
+          "lift_at_capacity": 1.631139
+        },
+        {
+          "breakeven_probability": 0.1,
+          "implied_call_cost": 10.0,
+          "eligible_ev_count": 2016,
+          "share_above_breakeven": 0.489439,
+          "binding_constraint": "capacity",
+          "selected_count": 823,
+          "offline_value": 7870.0,
+          "lift_at_capacity": 1.631139
+        },
+        {
+          "breakeven_probability": 0.12,
+          "implied_call_cost": 12.0,
+          "eligible_ev_count": 77,
+          "share_above_breakeven": 0.018694,
+          "binding_constraint": "expected_value",
+          "selected_count": 77,
+          "offline_value": 1576.0,
+          "lift_at_capacity": 2.707161
+        },
+        {
+          "breakeven_probability": 0.15,
+          "implied_call_cost": 15.0,
+          "eligible_ev_count": 62,
+          "share_above_breakeven": 0.015052,
+          "binding_constraint": "expected_value",
+          "selected_count": 62,
+          "offline_value": 1470.0,
+          "lift_at_capacity": 3.227635
+        },
+        {
+          "breakeven_probability": 0.2,
+          "implied_call_cost": 20.0,
+          "eligible_ev_count": 58,
+          "share_above_breakeven": 0.014081,
+          "binding_constraint": "expected_value",
+          "selected_count": 58,
+          "offline_value": 1040.0,
+          "lift_at_capacity": 3.162711
+        },
+        {
+          "breakeven_probability": 0.25,
+          "implied_call_cost": 25.0,
+          "eligible_ev_count": 54,
+          "share_above_breakeven": 0.01311,
+          "binding_constraint": "expected_value",
+          "selected_count": 54,
+          "offline_value": 550.0,
+          "lift_at_capacity": 2.933761
+        },
+        {
+          "breakeven_probability": 0.3,
+          "implied_call_cost": 30.0,
+          "eligible_ev_count": 39,
+          "share_above_breakeven": 0.009468,
+          "binding_constraint": "expected_value",
+          "selected_count": 39,
+          "offline_value": 130.0,
+          "lift_at_capacity": 2.779352
+        },
+        {
+          "breakeven_probability": 0.4,
+          "implied_call_cost": 40.0,
+          "eligible_ev_count": 36,
+          "share_above_breakeven": 0.00874,
+          "binding_constraint": "expected_value",
+          "selected_count": 36,
+          "offline_value": -240.0,
+          "lift_at_capacity": 2.779352
+        },
+        {
+          "breakeven_probability": 0.5,
+          "implied_call_cost": 50.0,
+          "eligible_ev_count": 34,
+          "share_above_breakeven": 0.008254,
+          "binding_constraint": "expected_value",
+          "selected_count": 34,
+          "offline_value": -500.0,
+          "lift_at_capacity": 2.942844
+        }
+      ]
     },
     "sensitivity_grid": [
       {
@@ -638,6 +868,23 @@
         "random_baseline_offline_value": 2461.6,
         "value_vs_random": 5688.4
       }
-    ]
+    ],
+    "sensitivity_pivot": {
+      "0.1": {
+        "2.0": 8178.0,
+        "5.0": 6945.0,
+        "10.0": 4890.0
+      },
+      "0.2": {
+        "2.0": 14454.0,
+        "5.0": 11985.0,
+        "10.0": 7870.0
+      },
+      "0.3": {
+        "2.0": 18030.0,
+        "5.0": 14325.0,
+        "10.0": 8150.0
+      }
+    }
   }
 }

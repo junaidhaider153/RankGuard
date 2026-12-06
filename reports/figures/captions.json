@@ -94,5 +94,11 @@
     "title": "Lab B Silhouette Sweep & IsolationForest Warning Rates",
     "scope": "dev [0, 32950) + seeded synthetic defects",
     "caption": "MiniBatchKMeans chooses k=2 without y; IsolationForest flags drift and seeded synthetic defects without deleting rows."
+  },
+  {
+    "file": "14_ev_breakeven_sensitivity.png",
+    "title": "EV Break-Even Threshold vs Capacity Cap",
+    "scope": "development:policy_validation_[28831,32950)",
+    "caption": "At break-even p=0.05 (cost=5, value=100), 99.83% of rows pass so EV gating is vacuous and 20% capacity binds."
   }
 ]
