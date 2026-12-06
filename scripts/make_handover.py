@@ -14,13 +14,25 @@ ROOT = Path(__file__).resolve().parents[1]
 INCLUDE_FILES = ["README.md", "LICENSE", "pyproject.toml", "requirements.txt", "requirements-serve.txt",
                  ".python-version", ".env.example", "Makefile", "CHANGELOG.md"]
 INCLUDE_DIRS = ["configs", "data/manifests", "src", "tests", "notebooks", "artifacts", "reports", "predictions", "docs"]
-EXCLUDE_PARTS = {"__pycache__", ".ipynb_checkpoints", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
-EXCLUDE_PREFIXES = ("reports/preview/",)
+EXCLUDE_PARTS = {
+    "__pycache__",
+    ".ipynb_checkpoints",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".rankguard",
+}
+EXCLUDE_PREFIXES = ("reports/preview/", ".rankguard/")
+EXCLUDE_SUFFIXES = (".pyc", ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3")
 
 
 def keep(rel: str) -> bool:
     parts = set(rel.split("/"))
-    return not (parts & EXCLUDE_PARTS) and not rel.endswith(".pyc") and not rel.startswith(EXCLUDE_PREFIXES)
+    return (
+        not (parts & EXCLUDE_PARTS)
+        and not rel.endswith(EXCLUDE_SUFFIXES)
+        and not rel.startswith(EXCLUDE_PREFIXES)
+    )
 
 
 def main() -> None:

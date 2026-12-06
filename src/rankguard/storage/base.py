@@ -42,3 +42,9 @@ class TelemetryStore(Protocol):
     ) -> None:
         """Atomically update the active bundle version pointer with an audit reason."""
         ...
+
+    def cleanup_old_records(
+        self, *, older_than_days: int = 30, dry_run: bool = False
+    ) -> dict[str, Any]:
+        """Prune telemetry rows older than `older_than_days` (preserving bundle_registry)."""
+        ...

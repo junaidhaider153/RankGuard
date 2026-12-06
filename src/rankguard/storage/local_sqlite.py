@@ -6,7 +6,7 @@ import json
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -33,8 +33,10 @@ class LocalSQLiteStore:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path, timeout=10.0)
+        conn = sqlite3.connect(self.db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 5000;")
+        conn.execute("PRAGMA foreign_keys = ON;")
         try:
             yield conn
             conn.commit()
@@ -46,6 +48,8 @@ class LocalSQLiteStore:
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
+            if str(self.db_path) != ":memory:":
+                conn.execute("PRAGMA journal_mode = WAL;")
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS prediction_logs (
@@ -308,3 +312,57 @@ class LocalSQLiteStore:
                 """,
                 (version, sha256_manifest, reason, activated_by, now),
             )
+
+    def cleanup_old_records(
+        self, *, older_than_days: int = 30, dry_run: bool = False
+    ) -> dict[str, Any]:
+        """Delete matured outcomes, prediction logs, and drift reports older than cutoff (S-11)."""
+        if older_than_days < 0:
+            raise ValueError(f"older_than_days must be >= 0, got {older_than_days}.")
+        cutoff = (datetime.now(UTC) - timedelta(days=older_than_days)).isoformat()
+        with self._connect() as conn:
+            stale_delayed = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*) FROM delayed_outcomes
+                    WHERE matured_at < ?
+                       OR prediction_id IN (
+                           SELECT prediction_id FROM prediction_logs WHERE scored_at < ?
+                       )
+                    """,
+                    (cutoff, cutoff),
+                ).fetchone()[0]
+            )
+            stale_preds = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM prediction_logs WHERE scored_at < ?",
+                    (cutoff,),
+                ).fetchone()[0]
+            )
+            stale_drifts = int(
+                conn.execute(
+                    "SELECT COUNT(*) FROM drift_reports WHERE created_at < ?",
+                    (cutoff,),
+                ).fetchone()[0]
+            )
+            if not dry_run:
+                conn.execute(
+                    """
+                    DELETE FROM delayed_outcomes
+                    WHERE matured_at < ?
+                       OR prediction_id IN (
+                           SELECT prediction_id FROM prediction_logs WHERE scored_at < ?
+                       )
+                    """,
+                    (cutoff, cutoff),
+                )
+                conn.execute("DELETE FROM prediction_logs WHERE scored_at < ?", (cutoff,))
+                conn.execute("DELETE FROM drift_reports WHERE created_at < ?", (cutoff,))
+        return {
+            "cutoff_utc": cutoff,
+            "older_than_days": older_than_days,
+            "dry_run": dry_run,
+            "deleted_delayed_outcomes": stale_delayed,
+            "deleted_prediction_logs": stale_preds,
+            "deleted_drift_reports": stale_drifts,
+        }

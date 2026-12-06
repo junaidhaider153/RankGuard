@@ -297,3 +297,107 @@ def test_validate_inference_records_error_codes() -> None:
         "non_finite",
         "invalid_shape",
     }
+
+
+def test_sqlite_hardening_fk_wal_retention_and_handover_exclusion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S-11: WAL + busy_timeout + FK enforcement, retention cleanup, backend guard, zip filter."""
+    import importlib.util
+    import sqlite3
+
+    from rankguard.storage import get_telemetry_store
+
+    store = LocalSQLiteStore(db_path=tmp_path / "hardened.db")
+    with store._connect() as conn:
+        jm = str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+        bt = int(conn.execute("PRAGMA busy_timeout").fetchone()[0])
+        fk = int(conn.execute("PRAGMA foreign_keys").fetchone()[0])
+        assert jm == "wal"
+        assert bt >= 5000
+        assert fk == 1
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO delayed_outcomes (prediction_id, record_id, observed_y, matured_at) "
+                "VALUES ('missing_parent', 999, 1, '2026-01-01T00:00:00Z')"
+            )
+
+    # Retention cleanup removes stale rows while preserving recent ones & bundle_registry
+    old_ts = "2020-01-01T00:00:00+00:00"
+    new_ts = "2099-01-01T00:00:00+00:00"
+    store.log_predictions(
+        "old_b",
+        [
+            {
+                "prediction_id": "p_old",
+                "record_id": 1,
+                "model_version": "v1.0.1",
+                "policy_version": "policy_v1.0.0",
+                "probability": 0.2,
+                "threshold_positive": False,
+                "selected": False,
+                "predicted_duration_sec": 30.0,
+                "scored_at": old_ts,
+            },
+            {
+                "prediction_id": "p_new",
+                "record_id": 2,
+                "model_version": "v1.0.1",
+                "policy_version": "policy_v1.0.0",
+                "probability": 0.3,
+                "threshold_positive": False,
+                "selected": False,
+                "predicted_duration_sec": 30.0,
+                "scored_at": new_ts,
+            },
+        ],
+    )
+    store.ingest_delayed_labels(
+        [
+            {"prediction_id": "p_old", "observed_y": 1, "matured_at": old_ts},
+            {"prediction_id": "p_new", "observed_y": 0, "matured_at": new_ts},
+        ]
+    )
+    store.save_drift_report(
+        {
+            "report_id": "d_old",
+            "batch_id": "old_b",
+            "model_version": "v1.0.1",
+            "valid_rows": 1,
+            "rejected_rows": 0,
+            "created_at": old_ts,
+        }
+    )
+
+    dry = store.cleanup_old_records(older_than_days=30, dry_run=True)
+    assert dry["deleted_prediction_logs"] == 1
+    assert dry["deleted_delayed_outcomes"] == 1
+    assert dry["deleted_drift_reports"] == 1
+
+    cleaned = store.cleanup_old_records(older_than_days=30, dry_run=False)
+    assert cleaned["deleted_prediction_logs"] == 1
+    joined = store.get_joined_outcomes()
+    assert len(joined) == 1 and joined[0]["prediction_id"] == "p_new"
+    assert store.get_active_bundle_version() == "v1.0.0"
+
+    # Unimplemented Supabase backend fails loudly
+    monkeypatch.setenv("STORAGE_BACKEND", "supabase")
+    with pytest.raises(ValueError, match="Unsupported STORAGE_BACKEND"):
+        get_telemetry_store(db_path=tmp_path / "unused.db")
+    monkeypatch.delenv("STORAGE_BACKEND", raising=False)
+    monkeypatch.delenv("LOCAL_SQLITE_PATH", raising=False)
+    monkeypatch.setattr("rankguard.storage.local_sqlite.get_repo_root", lambda: tmp_path)
+    default_store = get_telemetry_store()
+    assert isinstance(default_store, LocalSQLiteStore)
+    assert default_store.db_path == tmp_path / ".rankguard" / "telemetry.db"
+
+    # make_handover.keep excludes .rankguard and SQLite files
+    spec = importlib.util.spec_from_file_location(
+        "make_handover", get_repo_root() / "scripts" / "make_handover.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.keep(".rankguard/telemetry.db") is False
+    assert mod.keep("foo/bar.sqlite3") is False
+    assert mod.keep("artifacts/v1.0.1/calibrator.joblib") is True

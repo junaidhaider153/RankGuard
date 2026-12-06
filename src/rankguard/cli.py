@@ -240,6 +240,23 @@ def rollback(
     typer.echo(json.dumps(mgr.health_payload(), indent=2))
 
 
+@app.command("cleanup-telemetry")
+def cleanup_telemetry(
+    older_than_days: Annotated[
+        int,
+        typer.Option("--older-than-days", help="Delete telemetry records older than N days."),
+    ] = 30,
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run", help="Report counts without deleting rows."),
+    ] = False,
+) -> None:
+    """Prune expired prediction/outcome/drift records from LocalSQLiteStore (S-11)."""
+    store = get_telemetry_store()
+    summary = store.cleanup_old_records(older_than_days=older_than_days, dry_run=dry_run)
+    typer.echo(json.dumps(summary, indent=2))
+
+
 @app.command()
 def handover() -> None:
     """Build the cross-platform handover ZIP via scripts/make_handover.py."""

@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from rankguard.storage.base import TelemetryStore
-from rankguard.storage.local_sqlite import DEFAULT_SQLITE_PATH, LocalSQLiteStore
+from rankguard.storage.local_sqlite import LocalSQLiteStore
 
 
 def get_telemetry_store(
@@ -20,7 +20,8 @@ def get_telemetry_store(
         raise ValueError(
             f"Unsupported STORAGE_BACKEND='{backend}' in Phases 1-7; only 'local' is enabled."
         )
-    resolved_path = db_path or os.environ.get("LOCAL_SQLITE_PATH", str(DEFAULT_SQLITE_PATH))
+    env_path = os.environ.get("LOCAL_SQLITE_PATH", "").strip()
+    resolved_path: Path | str | None = db_path if db_path is not None else (env_path or None)
     return LocalSQLiteStore(resolved_path, default_bundle_version=default_bundle_version)
 
 
