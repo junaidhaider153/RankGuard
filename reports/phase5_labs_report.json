@@ -222,6 +222,8 @@
       }
     },
     "chosen_bias_handling": "duan_smearing",
+    "bias_handling_selection_provenance": "selected_on_policy_validation_not_validated",
+    "bias_selection_caveat": "Duan smearing (-2.42% total workload bias, MAE 185.7315 s vs 176.5703 s unadjusted) was selected on policy_validation (same block) and is NOT an out-of-sample validation figure; final_test provides the sole validation.",
     "scale_factor_fit_on_train_residuals": 1.473562,
     "duan_smear_factor_fit_on_train": 1.47103,
     "retransformation_bias_explanation": "By Jensen's inequality, for convex exp(z) - 1, E[exp(Z) - 1] > exp(E[Z]) - 1 when log-scale residuals have positive variance. Fitting a model on log1p(duration) and inverting with expm1 estimates the conditional geometric mean (closer to the median) rather than the conditional arithmetic mean, systematically under-forecasting total call-center workload. Similarly, absolute-error (L1) models estimate the conditional median of right-skewed duration and under-forecast total workload unless adjusted (e.g., via Duan smearing E[exp(eps)] or a training-residual scale factor).",

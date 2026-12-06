@@ -113,6 +113,12 @@ def test_regression_excludes_y_and_runs_lab_a(tmp_path: Path) -> None:
         "scale_factor_fit_on_train_residuals",
         "duan_smearing",
     }
+    assert (
+        out["bias_handling_selection_provenance"] == "selected_on_policy_validation_not_validated"
+    )
+    assert "selected on policy_validation" in out["bias_selection_caveat"]
+    assert out["bias_handling_selection_provenance"] == "selected_on_policy_validation_not_validated"
+    assert "selected on policy_validation" in out["bias_selection_caveat"]
     assert (tmp_path / "artifacts" / "reg_pipeline.joblib").is_file()
     assert (tmp_path / "artifacts" / "reg_metadata.json").is_file()
 

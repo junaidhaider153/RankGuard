@@ -60,7 +60,7 @@
 | **Log-Loss (Calibrated vs Raw)** | **`0.368972`** vs `0.417830` raw | Sigmoid intercept shift from `4.81%` to `10.15%` cal rate |
 | **Policy @ 20% Capacity (`K = 823`)** | `TP = 161`, `Precision = 19.56%`, `Recall = 32.59%`, **`Lift = 1.6311x`** (`95%` CI: `[1.3935, 1.8782]`) | Random 20%: `Lift = 1.0`, `Offline Value = 5,755.41` |
 | **Offline Value @ 20% Capacity** | **`11,985.0`** (pooled 1,000-row API batches: `10,985.0`, `lift = 1.5298`) | Random 20%: `5,755.41`; `Call None`: `0.0`; `p >= 0.50`: `1,030.0` (`K=34`) |
-| **Lab A Workload (`policy_validation`)** | MAE `185.7315 s`, **`Total Bias = -2.42%`** (`20,230.58` vs `20,681.22` actual min) | Unadjusted `ridge_log1p` bias: `-33.78%` |
+| **Lab A Workload (`policy_validation`, selection block)** | MAE `185.7315 s` (`176.5703 s` raw), **`Total Bias = -2.42%` *(selected on policy validation, not validated)*** (`20,230.58` vs `20,681.22` actual min) | Unadjusted `ridge_log1p` bias: `-33.78%`; `final_test` is the sole validation (`S-18`) |
 | **Pre-Flight Audits (`rehearsal`)** | `hard_failures = 0`, `max_parity_diff = 0.0`, `feature_contract = True`, `slice_collapse = True` | Moving-block bootstrap (`block=200`, **`2,000` resamples**) |
 
 ### 4.3 Sealed Final Test (`final_test [32950, 41188)`)
@@ -74,7 +74,7 @@
 1. **EV Gate Is Vacuous Under Default Unit Economics (`ADR-017`):** With `value = 100`, `cost = 5` (`p > 0.05` break-even), `4,112 / 4,119` rows (`99.83%`) clear `EV > 0`, making `expected_value_capped_20pct == capacity_only_20pct` (`823` rows). EV filtering only binds when `cost / value >= 0.12`.
 2. **History Blindness in Training Weights:** Because `previous > 0` occurs in only `0.526%` (`130 / 24,712`) of training rows, L2-regularized weights rely heavily on demographics/job/unknowns; permutation importance vs native L2 rank correlation on `policy_validation` is `-0.20` as post-training campaign waves shift toward prior contacts (`30.91%`).
 3. **Calibrator Intercept Drift Risk:** Sigmoid calibration corrects `4.81% -> 10.15%`, leaving `mean_calibrated_probability = 0.1053` vs `0.1199` observed in `policy_validation`. Any larger prevalence swing in `final_test` or production triggers `docs/RUNBOOK.md` Brier/drift escalation.
-4. **Lab A Temporal Caveat:** `ridge_log1p + duan_smearing` (`factor = 1.47103`) achieved `-2.42%` bias on `policy_validation`, selected using dev-block validation only (`calibration` unused); residual skew can still widen error on atypical campaign periods.
+4. **Lab A Temporal & Selection Caveat (`S-18`):** `duan_smearing` (`factor = 1.47103`) yielded `-2.42%` total workload bias (`MAE 185.7315 s` vs `176.5703 s` unadjusted) because `chosen_bias_handling` was **selected on `policy_validation`** (the same block, with `calibration` unused). Accordingly, `-2.42%` is reported strictly as *selected on policy validation* (not validated); the sealed `final_test` provides the only out-of-sample workload validation.
 5. **Serving Batch Cap Effect:** Because `/predict-batch` enforces `<= 1,000` rows per request and applies the `20%` quota per batch, sequential API scoring yields `10,985.0` offline value (`lift = 1.5298`) vs `11,985.0` (`lift = 1.6311`) when pooled across all `4,119` rows.
 
 ---

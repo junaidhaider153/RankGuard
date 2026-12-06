@@ -377,6 +377,11 @@ def run_regression_lab(
         "winner_candidate": winner_name,
         "bias_handling_comparison_policy_val": bias_options,
         "chosen_bias_handling": chosen_bias_method,
+        "bias_handling_selection_provenance": "selected_on_policy_validation_not_validated",
+        "bias_selection_caveat": (
+            "Bias handling is selected on policy_validation by lowest |total_workload_bias_pct| "
+            "(not validated out-of-sample on this same block); final_test is the sole validation."
+        ),
         "scale_factor_fit_on_train_residuals": round(scale_factor, 6),
         "duan_smear_factor_fit_on_train": round(duan_factor, 6),
         "retransformation_bias_explanation": RETRANSFORMATION_BIAS_EXPLANATION,
