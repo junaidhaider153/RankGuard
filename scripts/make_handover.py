@@ -31,6 +31,7 @@ INCLUDE_FILES = [
 ]
 INCLUDE_DIRS = [
     ".agents",
+    ".github",
     "configs",
     "data/manifests",
     "deploy",

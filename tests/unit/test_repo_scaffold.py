@@ -324,6 +324,8 @@ def test_p19_handover_zip_complete_clean_and_passes_consistency(tmp_path: Path) 
             "AGENTS.md",
             ".agents/rules/ml-protocol.md",
             ".agents/rules/sealed-data-lock.md",
+            ".github/workflows/ci.yml",
+            ".github/dependabot.yml",
             "PROVENANCE.md",
             ".gitattributes",
             ".gitignore",
@@ -332,6 +334,11 @@ def test_p19_handover_zip_complete_clean_and_passes_consistency(tmp_path: Path) 
             "checksums.sha256",
         ):
             assert req_file in names, f"Missing from handover ZIP: {req_file}"
+        ci_text = zf.read(".github/workflows/ci.yml").decode("utf-8")
+        for ver in ("v0.9.0", "v1.0.0", "v1.0.1", "v1.0.2"):
+            assert ver in ci_text, f"CI missing frozen bundle verification for {ver}"
+        assert "--cov-fail-under=80" in ci_text
+        assert "--cov-fail-under=85" in ci_text
         assert all(".egg-info" not in n for n in names), "Stale egg-info bundled in handover ZIP"
         assert all(".venv/" not in n and ".git/" not in n for n in names)
         assert all(

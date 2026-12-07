@@ -39,7 +39,7 @@ jobs:
           python -c "
           import hashlib
           from pathlib import Path
-          for ver in ('v1.0.0', 'v1.0.1'):
+          for ver in ('v0.9.0', 'v1.0.0', 'v1.0.1', 'v1.0.2'):
               cs = Path('artifacts') / ver / 'checksums.sha256'
               for line in cs.read_text(encoding='utf-8').splitlines():
                   if not line.strip():
@@ -49,7 +49,7 @@ jobs:
                   if fpath.is_file():
                       actual = hashlib.sha256(fpath.read_bytes()).hexdigest()
                       assert actual == expected, f'{ver}/{fname}: {actual} != {expected}'
-          print('Frozen manifest checksums verified for v1.0.0 and v1.0.1')
+          print('Frozen manifest checksums verified for v0.9.0, v1.0.0, v1.0.1, and v1.0.2')
           "
 
       - name: Verify committed experiments.csv git_commit provenance (S-01)
@@ -75,7 +75,7 @@ jobs:
       - name: Fast unit & integration suite with coverage floor (S-15)
         env:
           STORAGE_BACKEND: local
-        run: pytest tests/unit tests/integration -m "not slow and not needs_data and not final_test" --cov=rankguard --cov-report=term-missing --cov-fail-under=77
+        run: pytest tests/unit tests/integration -m "not slow and not needs_data and not final_test" --cov=rankguard --cov-report=term-missing --cov-fail-under=80
 
   security-audit:
     runs-on: ubuntu-latest
@@ -122,7 +122,7 @@ jobs:
       - name: Full dev-block unit & integration suite (-m 'not slow and not final_test')
         env:
           STORAGE_BACKEND: local
-        run: pytest tests/unit tests/integration -m "not slow and not final_test" --cov=rankguard --cov-report=term-missing --cov-fail-under=77
+        run: pytest tests/unit tests/integration -m "not slow and not final_test" --cov=rankguard --cov-report=term-missing --cov-fail-under=85
 
   lean-serve-smoke:
     runs-on: ubuntu-latest
