@@ -15,18 +15,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE_FILES = [
     "README.md",
+    "AGENTS.md",
+    "PROVENANCE.md",
     "LICENSE",
     "pyproject.toml",
     "requirements.txt",
     "requirements-serve.txt",
     ".python-version",
     ".env.example",
+    ".gitattributes",
+    ".gitignore",
     "Makefile",
     "CHANGELOG.md",
+    "data/interim/dev.parquet",
 ]
 INCLUDE_DIRS = [
+    ".agents",
     "configs",
     "data/manifests",
+    "deploy",
+    "scripts",
     "src",
     "tests",
     "notebooks",
@@ -41,39 +49,54 @@ EXCLUDE_PARTS = {
     ".pytest_cache",
     ".mypy_cache",
     ".ruff_cache",
+    ".hypothesis",
     ".rankguard",
+    ".git",
+    ".venv",
+    "venv",
+    "htmlcov",
+    "handover",
 }
-EXCLUDE_PREFIXES = ("reports/preview/", ".rankguard/")
-EXCLUDE_SUFFIXES = (".pyc", ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3")
+EXCLUDE_PREFIXES = ("reports/preview/", "scripts/preview/", ".rankguard/", "data/raw/", "data/sealed/")
+EXCLUDE_SUFFIXES = (".pyc", ".pyo", ".pyd", ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3")
 
 
 def keep(rel: str) -> bool:
-    parts = set(rel.split("/"))
-    return (
-        not (parts & EXCLUDE_PARTS)
-        and not rel.endswith(EXCLUDE_SUFFIXES)
-        and not rel.startswith(EXCLUDE_PREFIXES)
-    )
+    parts = rel.split("/")
+    if any(p in EXCLUDE_PARTS or p.endswith(".egg-info") for p in parts):
+        return False
+    name = parts[-1]
+    if (name == ".coverage" or name == ".env" or name.startswith(".env.")) and (
+        name != ".env.example"
+    ):
+        return False
+    return not rel.endswith(EXCLUDE_SUFFIXES) and not rel.startswith(EXCLUDE_PREFIXES)
 
 
-def main() -> None:
-    files: list[Path] = [ROOT / f for f in INCLUDE_FILES if (ROOT / f).is_file()]
+def build_handover_archive(
+    root: Path | None = None,
+    *,
+    output_path: Path | None = None,
+) -> tuple[Path, list[str]]:
+    base = (root or ROOT).resolve()
+    files: list[Path] = [base / f for f in INCLUDE_FILES if (base / f).is_file()]
     for d in INCLUDE_DIRS:
-        files += [p for p in sorted((ROOT / d).rglob("*")) if p.is_file()]
-    out_dir = ROOT / "handover"
-    out_dir.mkdir(exist_ok=True)
-    out = out_dir / "rankguard-handover.zip"
+        d_path = base / d
+        if d_path.is_dir():
+            files += [p for p in sorted(d_path.rglob("*")) if p.is_file()]
+    out = output_path or (base / "handover" / "rankguard-handover.zip")
+    out.parent.mkdir(parents=True, exist_ok=True)
     sums: list[str] = []
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for p in files:
-            rel = p.relative_to(ROOT).as_posix()
+            rel = p.relative_to(base).as_posix()
             if not keep(rel):
                 continue
             z.write(p, rel)
             sums.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {rel}")
         rev_proc = subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
-            cwd=ROOT,
+            cwd=base,
             capture_output=True,
             text=True,
             check=False,
@@ -83,8 +106,13 @@ def main() -> None:
             z.writestr("REVISION", rev_bytes)
             sums.append(f"{hashlib.sha256(rev_bytes).hexdigest()}  REVISION")
         z.writestr("checksums.sha256", "\n".join(sums) + "\n")
+    return out, sums
+
+
+def main() -> None:
+    out, sums = build_handover_archive()
     binaries = [s for s in sums if s.endswith((".joblib", ".pkl"))]
-    print(f"Created {out.relative_to(ROOT)}: {len(sums)} files ({len(binaries)} artifact binaries)")
+    print(f"Created {out.relative_to(ROOT).as_posix()}: {len(sums)} files ({len(binaries)} artifact binaries)")
     if not binaries:
         print("WARNING: no artifact binaries found under artifacts/ — expected after Phase 7.")
 

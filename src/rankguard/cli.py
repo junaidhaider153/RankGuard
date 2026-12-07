@@ -211,6 +211,14 @@ def chaos_run(
         Path | None,
         typer.Option("--output", help="Markdown scorecard output path."),
     ] = None,
+    incident_log: Annotated[
+        Path | None,
+        typer.Option("--incident-log", help="Incident CSV output path."),
+    ] = None,
+    postmortems: Annotated[
+        Path | None,
+        typer.Option("--postmortems", help="Postmortems Markdown output path."),
+    ] = None,
     seed: Annotated[int, typer.Option("--seed", help="Random seed for drills.")] = 42,
 ) -> None:
     """Execute all 16 seeded failure drills and write the Markdown scorecard."""
@@ -222,7 +230,25 @@ def chaos_run(
         typer.secho(f"ERROR: Bundle not ready: {mgr.status_reason}", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=1)
 
-    res = run_all_chaos_drills(dev_df, mgr, cfg, scorecard_path=output, seed=seed)
+    resolved_inc = (
+        incident_log
+        if incident_log is not None
+        else (output.parent / "incident_log.csv" if output is not None else None)
+    )
+    resolved_pm = (
+        postmortems
+        if postmortems is not None
+        else (output.parent / "postmortems.md" if output is not None else None)
+    )
+    res = run_all_chaos_drills(
+        dev_df,
+        mgr,
+        cfg,
+        scorecard_path=output,
+        incident_csv_path=resolved_inc,
+        postmortems_path=resolved_pm,
+        seed=seed,
+    )
     typer.echo(
         f"Chaos scorecard: {res['passed_drills']}/{res['total_drills']} passed "
         f"-> {res['scorecard_md']}"

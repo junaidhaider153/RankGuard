@@ -297,3 +297,62 @@ def test_p02_all_module_defaults_match_active_bundle() -> None:
 
     env_text = (ROOT / ".env.example").read_text(encoding="utf-8")
     assert f"RANKGUARD_BUNDLE_DIR=artifacts/{ACTIVE_BUNDLE}" in env_text
+
+
+@pytest.mark.req("GOV-005", "NFR-007", "NFR-008")
+def test_p19_handover_zip_complete_clean_and_passes_consistency(tmp_path: Path) -> None:
+    """P1-9: Handover ZIP includes scripts/governance/dev.parquet & passes check_consistency."""
+    import importlib.util
+    import zipfile
+
+    spec = importlib.util.spec_from_file_location(
+        "make_handover", ROOT / "scripts" / "make_handover.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mh)
+
+    zip_path, sums = mh.build_handover_archive(
+        ROOT, output_path=tmp_path / "rankguard-handover.zip"
+    )
+    assert zip_path.is_file() and len(sums) > 20
+
+    with zipfile.ZipFile(zip_path) as zf:
+        names = set(zf.namelist())
+        for req_file in (
+            "scripts/check_consistency.py",
+            "AGENTS.md",
+            ".agents/rules/ml-protocol.md",
+            ".agents/rules/sealed-data-lock.md",
+            "PROVENANCE.md",
+            ".gitattributes",
+            ".gitignore",
+            "reports/incident_log.csv",
+            "artifacts/v1.0.2/freeze_manifest.json",
+            "checksums.sha256",
+        ):
+            assert req_file in names, f"Missing from handover ZIP: {req_file}"
+        assert all(".egg-info" not in n for n in names), "Stale egg-info bundled in handover ZIP"
+        assert all(".venv/" not in n and ".git/" not in n for n in names)
+        assert all(
+            not n.startswith(("data/raw/", "data/sealed/", "reports/preview/", "scripts/preview/"))
+            for n in names
+        )
+        if (ROOT / "data" / "interim" / "dev.parquet").is_file():
+            assert "data/interim/dev.parquet" in names
+        assert (
+            zf.read("reports/incident_log.csv")
+            == (ROOT / "reports" / "incident_log.csv").read_bytes()
+        )
+        extract_dir = tmp_path / "extracted_handover"
+        zf.extractall(extract_dir)
+
+    proc = subprocess.run(
+        [sys.executable, "scripts/check_consistency.py"],
+        cwd=extract_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "consistency OK" in proc.stdout
