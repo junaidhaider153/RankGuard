@@ -146,20 +146,23 @@ def test_local_sqlite_store_crud_and_rollback(tmp_path) -> None:
 def test_consecutive_batch_alerts_and_delayed_positives_gate(tmp_path) -> None:
     cfg = load_bank_marketing_config()
     store = LocalSQLiteStore(db_path=tmp_path / "mon.db")
-    mock = MockBundle()
+    mock = MockBundle(
+        reference_stats={
+            "numeric_quantiles": {
+                "age": {
+                    "bin_edges": [18.0, 28.0, 32.0, 35.0, 38.0, 41.0, 44.0, 48.0, 52.0, 57.0, 61.0]
+                }
+            },
+            "categorical_distributions": {
+                "job": {
+                    "distribution": {"admin.": 0.98, "unknown": 0.02},
+                    "unknown_rate": 0.02,
+                }
+            },
+            "reference_metrics": {"lift_at_capacity": 2.0},
+        }
+    )
     mock.store = store
-    mock.reference_stats = {
-        "numeric_quantiles": {
-            "age": {"bin_edges": [18.0, 28.0, 32.0, 35.0, 38.0, 41.0, 44.0, 48.0, 52.0, 57.0, 61.0]}
-        },
-        "categorical_distributions": {
-            "job": {
-                "distribution": {"admin.": 0.98, "unknown": 0.02},
-                "unknown_rate": 0.02,
-            }
-        },
-        "reference_metrics": {"lift_at_capacity": 2.0},
-    }
 
     # Two shifted consecutive 600-row batches: age=60 (extreme PSI) + 30% unknown job (+28 pp)
     recs = _make_mock_records(600, age=60, job="admin.")
@@ -341,6 +344,48 @@ def test_p21_alert_webhook_requires_https_scheme(
     )
     assert routed == 1
     assert called_urls == ["https://hooks.example.com/rankguard"]
+
+
+@pytest.mark.req("OPS-005", "GOV-003")
+def test_p22_monitoring_reference_hash_pinned_and_bundle_ref_readonly(tmp_path: Path) -> None:
+    """P2-2: Pin monitoring reference stats by SHA-256 and lock runtime reference_stats."""
+    from rankguard.config import (
+        ACTIVE_BUNDLE,
+        get_repo_root,
+        load_configs,
+        load_trusted_monitoring_reference,
+    )
+    from rankguard.monitor import load_verified_monitoring_reference_stats
+    from rankguard.predict import BundleManager
+
+    pin = load_trusted_monitoring_reference()
+    assert pin["path"] == "reports/monitoring_reference_stats.json"
+    verified = load_verified_monitoring_reference_stats()
+    assert verified["reference_partition"] == "train_plus_calibration_[0,28831)"
+
+    # Tampered reference file must fail closed on single-read SHA-256 check
+    tampered_ref = tmp_path / "tampered_monitoring_ref.json"
+    tampered_ref.write_text('{"scope": "tampered"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        load_verified_monitoring_reference_stats(tampered_ref)
+
+    # Missing/invalid pin entry in trust root must fail closed
+    bad_trust = tmp_path / "bad_trusted_bundles.json"
+    bad_trust.write_text('{"active_bundle": "v1.0.2", "trusted_bundles": {}}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="monitoring_reference_stats"):
+        load_trusted_monitoring_reference(bad_trust)
+
+    # BundleManager.reference_stats rejects runtime setter mutation & returns deep copies
+    cfg, pol_cfg = load_configs()
+    mgr = BundleManager(
+        bundles_root=get_repo_root() / "artifacts", bank_cfg=cfg, policy_cfg=pol_cfg
+    )
+    assert mgr.load(ACTIVE_BUNDLE)
+    with pytest.raises(AttributeError):
+        mgr.reference_stats = {"tampered": True}  # type: ignore[misc]
+    ref_copy = mgr.reference_stats
+    ref_copy["tampered_nested"] = True
+    assert "tampered_nested" not in mgr.reference_stats
 
 
 @pytest.mark.req("SVC-004", "SVC-006")

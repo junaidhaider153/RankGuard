@@ -19,7 +19,7 @@ Initiate a candidate intercept recalibration review **only when all of the follo
 
 ## 2. Monitoring Reference Policy & Alert Severity/Owner Matrix (`S-10`)
 
-- **Reference window separation:** Drift monitoring uses `reports/monitoring_reference_stats.json` (`train + calibration [0, 28831)`, labeled `monitoring_only_not_for_training`) so `2009` prior-contact ramp-up is represented without touching `artifacts/v1.0.0/` or model training splits.
+- **Reference window separation & hash pinning (`P2-2`):** Drift monitoring uses `reports/monitoring_reference_stats.json` (`train + calibration [0, 28831)`, labeled `monitoring_only_not_for_training`) pinned by SHA-256 in `configs/trusted_bundles.json` (`load_verified_monitoring_reference_stats`), and `BundleManager.reference_stats` is read-only after bundle verification so `2009` prior-contact ramp-up is represented without touching `artifacts/v1.0.0/` or mutating reference baselines at runtime.
 - **Near-constant numeric columns:** Columns with reference mode share `>= 0.90` (`previous == 0`, `pdays == 999`) use a binary `mode` vs `non_mode` JSD/TVD test (`near_constant_consecutive_batches`) instead of degenerate quantile PSI.
 - **Auto-retrain policy:** `auto_retrain_policy = "disabled_by_design"` in every monitor and delayed-outcome report.
 - **Alert sinks:** Structured warnings via Python logger `rankguard.monitor`, JSONL file sink (`reports/monitoring_alerts.jsonl` or `RANKGUARD_ALERT_LOG_PATH`), and best-effort HTTPS POST (`https://` only; non-HTTPS / `file://` schemes rejected) via `RANKGUARD_ALERT_WEBHOOK_URL`.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import importlib.metadata
 import io
@@ -14,7 +15,7 @@ import threading
 import time
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -375,13 +376,7 @@ class BundleManager:
     @property
     def reference_stats(self) -> dict[str, Any]:
         snap = self._bundle
-        return snap.reference_stats if snap is not None else {}
-
-    @reference_stats.setter
-    def reference_stats(self, value: dict[str, Any]) -> None:
-        with self._swap_lock:
-            if self._bundle is not None:
-                self._bundle = replace(self._bundle, reference_stats=value)
+        return copy.deepcopy(snap.reference_stats) if snap is not None else {}
 
     @property
     def _vocab_sets(self) -> dict[str, set[str]]:
@@ -1023,7 +1018,12 @@ class BundleManager:
 class MockBundle(BundleManager):
     """Deterministic lightweight in-memory BundleManager for fast unit/smoke tests."""
 
-    def __init__(self, *, version: str = "v1.0.0-mock") -> None:
+    def __init__(
+        self,
+        *,
+        version: str = "v1.0.0-mock",
+        reference_stats: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(bundles_root=Path("."))
         schema = {
             "schema_version": "schema_v1.0.0",
@@ -1066,7 +1066,7 @@ class MockBundle(BundleManager):
             anomaly_detector={},
             feature_schema=schema,
             policy_spec=policy_spec,
-            reference_stats={},
+            reference_stats=copy.deepcopy(reference_stats) if reference_stats is not None else {},
             vocab_sets={},
             bundle_sha256_verified=True,
             trusted_root_verified=True,

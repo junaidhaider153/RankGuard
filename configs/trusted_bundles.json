@@ -23,5 +23,9 @@
       "freeze_manifest_sha256": "afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58",
       "bundle_manifest_file_sha256": "424502ac43c5c6a2e9bf244aa7329083bbd2c130248afee5f76e69292ab3fbe4"
     }
+  },
+  "monitoring_reference_stats": {
+    "path": "reports/monitoring_reference_stats.json",
+    "file_sha256": "1f074b0c6a5be8f10c1eba8847a076906ce6061a713e530653c8940076249d5e"
   }
 }

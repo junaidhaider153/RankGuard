@@ -153,6 +153,19 @@ else:
             err(f"trusted_bundles[{ver}] file sha mismatch vs artifacts/{ver}/freeze_manifest.json")
         if tb_data[ver].get("freeze_manifest_sha256") != actual_canon_sha:
             err(f"trusted_bundles[{ver}] canonical sha mismatch vs artifacts/{ver}/freeze_manifest.json")
+    mon_pin = _tb_raw.get("monitoring_reference_stats")
+    if not isinstance(mon_pin, dict):
+        err("configs/trusted_bundles.json missing 'monitoring_reference_stats' pin")
+    else:
+        mon_path = ROOT / str(mon_pin.get("path", ""))
+        if not mon_path.is_file():
+            err(f"monitoring_reference_stats target missing: {mon_pin.get('path')!r}")
+        else:
+            actual_mon_sha = _hl.sha256(mon_path.read_bytes()).hexdigest()
+            if mon_pin.get("file_sha256") != actual_mon_sha:
+                err(
+                    f"trusted_bundles['monitoring_reference_stats'] sha mismatch vs {mon_pin.get('path')}"
+                )
 
 # ---- 9. SRS requirements traceability via @pytest.mark.req(...) + waivers (S-14)
 import ast as _ast

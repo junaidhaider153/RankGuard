@@ -577,6 +577,25 @@ def load_trusted_bundles(path: Path | None = None) -> dict[str, dict[str, str]]:
     }
 
 
+def load_trusted_monitoring_reference(path: Path | None = None) -> dict[str, str]:
+    """Load SHA-256 trust pin for `monitoring_reference_stats.json` (P2-2)."""
+    resolved = path if path is not None else get_repo_root() / DEFAULT_TRUSTED_BUNDLES_PATH
+    if not resolved.is_file():
+        raise FileNotFoundError(f"Missing external trust root at {resolved}.")
+    raw = json.loads(resolved.read_text(encoding="utf-8"))
+    entry = raw.get("monitoring_reference_stats")
+    if not isinstance(entry, dict):
+        raise ValueError(f"Missing 'monitoring_reference_stats' pin in {resolved}.")
+    ref_path = str(entry.get("path", "")).strip()
+    file_sha = str(entry.get("file_sha256", "")).strip()
+    if not ref_path or not re.fullmatch(r"[0-9a-f]{64}", file_sha):
+        raise ValueError(
+            f"Invalid 'monitoring_reference_stats' pin in {resolved}: "
+            "expected path and 64-hex file_sha256."
+        )
+    return {"path": ref_path, "file_sha256": file_sha}
+
+
 def format_repo_path(path: Path, root: Path | None = None) -> str:
     """Format `path` as a repo-relative POSIX string when inside `root`, else POSIX."""
     resolved_root = (root or get_repo_root()).resolve()

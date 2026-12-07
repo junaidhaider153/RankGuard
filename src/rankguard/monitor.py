@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -20,6 +21,7 @@ from rankguard.config import (
     BankMarketingConfig,
     get_repo_root,
     load_bank_marketing_config,
+    load_trusted_monitoring_reference,
     write_json_lf,
 )
 from rankguard.evaluate import average_precision, binary_target, brier_score
@@ -218,6 +220,30 @@ def compute_near_constant_numeric_drift(
         "tvd": d["tvd"],
         "jsd": d["jsd"],
     }
+
+
+def load_verified_monitoring_reference_stats(
+    ref_path: Path | None = None,
+    *,
+    trusted_bundles_path: Path | None = None,
+) -> dict[str, Any]:
+    """Load `monitoring_reference_stats.json` via single-read SHA-256 verification (P2-2)."""
+    pinned = load_trusted_monitoring_reference(trusted_bundles_path)
+    expected_sha = pinned["file_sha256"]
+    target = ref_path if ref_path is not None else get_repo_root() / pinned["path"]
+    if not target.is_file():
+        raise FileNotFoundError(f"Pinned monitoring reference stats missing at {target}.")
+    raw_bytes = target.read_bytes()
+    actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+    if actual_sha != expected_sha:
+        raise ValueError(
+            f"monitoring_reference_stats SHA-256 mismatch for {target}: "
+            f"expected {expected_sha}, got {actual_sha}."
+        )
+    payload = json.loads(raw_bytes.decode("utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError(f"Expected JSON object in {target}.")
+    return payload
 
 
 def build_monitoring_reference_stats(
@@ -743,15 +769,20 @@ def replay_policy_validation_against_monitoring_ref(
     monitoring_ref: Mapping[str, Any] | None = None,
     output_path: Path | None = None,
     alert_sink_path: Path | None = None,
+    trusted_bundles_path: Path | None = None,
 ) -> dict[str, Any]:
     """Replay `policy_validation` against `train+calibration` monitoring reference (S-10)."""
     config = cfg or load_bank_marketing_config()
     assert_no_final_test_rows(dev_df, config)
-    ref_stats = (
-        monitoring_ref
-        if monitoring_ref is not None
-        else build_monitoring_reference_stats(dev_df, config)
-    )
+    pinned_ref = get_repo_root() / DEFAULT_MONITORING_REF_PATH
+    if monitoring_ref is not None:
+        ref_stats: Mapping[str, Any] = monitoring_ref
+    elif pinned_ref.is_file():
+        ref_stats = load_verified_monitoring_reference_stats(
+            pinned_ref, trusted_bundles_path=trusted_bundles_path
+        )
+    else:
+        ref_stats = build_monitoring_reference_stats(dev_df, config)
     p0, p1 = config.splits.partitions.policy_validation
     pol_df = dev_df.iloc[p0:p1].copy()
     batch_size = config.monitoring.replay_batch_size
