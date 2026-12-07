@@ -279,6 +279,70 @@ def test_near_constant_numeric_binary_drift_monitoring_ref_and_alert_sink(tmp_pa
     assert any(ev["batch_id"] == "b_route" and ev["owner"] == "ml_oncall" for ev in lines)
 
 
+@pytest.mark.req("OPS-005", "NFR-006")
+def test_p21_alert_webhook_requires_https_scheme(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """P2-1: Reject file://, http://, and malformed webhook URLs before calling urlopen."""
+    import urllib.request
+
+    from rankguard.monitor import validate_alert_webhook_url
+
+    called_urls: list[str] = []
+
+    class _DummyResponse:
+        def __enter__(self) -> _DummyResponse:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    def _fake_urlopen(req: object, timeout: float = 2.0) -> _DummyResponse:
+        called_urls.append(getattr(req, "full_url", str(req)))
+        return _DummyResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+
+    alerts = [{"severity": "WARN", "rule": "psi_consecutive_batches", "message": "test"}]
+    for bad_url in (
+        "file:///etc/passwd",
+        "http://alerts.example.com/hook",
+        "ftp://alerts.example.com/hook",
+        "https:///missing-host",
+        "https://alerts.example.com/hook\r\nX-Test: 1",
+    ):
+        with pytest.raises(ValueError, match="https://|control characters"):
+            validate_alert_webhook_url(bad_url)
+        with pytest.raises(ValueError, match="https://|control characters"):
+            route_monitoring_alerts(
+                alerts,
+                batch_id="b_bad_hook",
+                model_version="v1.0.2",
+                alert_sink_path=tmp_path / "alerts.jsonl",
+                webhook_url=bad_url,
+            )
+    assert called_urls == []
+
+    monkeypatch.setenv("RANKGUARD_ALERT_WEBHOOK_URL", "file:///C:/Windows/win.ini")
+    with pytest.raises(ValueError, match="https://"):
+        route_monitoring_alerts(
+            alerts,
+            batch_id="b_bad_env",
+            model_version="v1.0.2",
+        )
+    assert called_urls == []
+
+    monkeypatch.setenv("RANKGUARD_ALERT_WEBHOOK_URL", "https://hooks.example.com/rankguard")
+    routed = route_monitoring_alerts(
+        alerts,
+        batch_id="b_ok",
+        model_version="v1.0.2",
+        alert_sink_path=tmp_path / "alerts_ok.jsonl",
+    )
+    assert routed == 1
+    assert called_urls == ["https://hooks.example.com/rankguard"]
+
+
 @pytest.mark.req("SVC-004", "SVC-006")
 def test_validate_inference_records_error_codes() -> None:
     mock = MockBundle()

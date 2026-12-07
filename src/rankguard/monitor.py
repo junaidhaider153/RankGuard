@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import time
+import urllib.parse
 import urllib.request
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -301,6 +302,19 @@ def build_monitoring_reference_stats(
     return payload
 
 
+def validate_alert_webhook_url(url: str) -> str:
+    """Validate that an alert webhook URL uses strictly ``https://`` with a valid host."""
+    cleaned = url.strip()
+    if any(ch in cleaned for ch in ("\r", "\n", "\x00")):
+        raise ValueError("Alert webhook URL contains invalid control characters")
+    parsed = urllib.parse.urlsplit(cleaned)
+    if parsed.scheme.lower() != "https" or not parsed.netloc or not parsed.hostname:
+        raise ValueError(
+            f"Alert webhook URL must use https:// with a valid host; got scheme={parsed.scheme!r}"
+        )
+    return cleaned
+
+
 def route_monitoring_alerts(
     alerts: Sequence[Mapping[str, Any]],
     *,
@@ -342,8 +356,9 @@ def route_monitoring_alerts(
             for line in lines:
                 handle.write(line + "\n")
 
-    hook = (webhook_url or os.environ.get("RANKGUARD_ALERT_WEBHOOK_URL", "")).strip()
-    if hook:
+    raw_hook = (webhook_url or os.environ.get("RANKGUARD_ALERT_WEBHOOK_URL", "")).strip()
+    if raw_hook:
+        hook = validate_alert_webhook_url(raw_hook)
         try:
             req = urllib.request.Request(
                 hook,
@@ -351,7 +366,7 @@ def route_monitoring_alerts(
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=2.0):
+            with urllib.request.urlopen(req, timeout=2.0):  # noqa: S310
                 pass
         except Exception as exc:
             logger.warning("alert_webhook_failed batch_id=%s error=%s", batch_id, exc)
