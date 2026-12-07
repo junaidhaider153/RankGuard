@@ -328,6 +328,7 @@ def run_forward_fold_experiment(
         "status": status,
         "artifact_path": "",
         "decision": decision,
+        "provenance": "live_git",
     }
     clean_row = {col: row_dict[col] for col in EXPERIMENT_CSV_COLUMNS}
     append_experiments_csv([clean_row], exp_path)

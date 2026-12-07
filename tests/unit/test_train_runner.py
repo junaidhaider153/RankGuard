@@ -197,7 +197,7 @@ def test_failure_and_timeout_logged_to_experiments_csv(tmp_path: Path) -> None:
 
     rows = list(csv.DictReader(exp_csv.open("r", encoding="utf-8")))
     assert len(rows) == 2
-    assert all(r["status"] == "failed" for r in rows)
+    assert all(r["status"] == "failed" and r["provenance"] == "live_git" for r in rows)
 
 
 def test_train_refuses_final_test_rows(tmp_path: Path) -> None:

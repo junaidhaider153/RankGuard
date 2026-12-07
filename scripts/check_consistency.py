@@ -110,15 +110,22 @@ for f in ("docs/TRD.md", "docs/PRD.md", "docs/SRS.md", "docs/DATASET_ANALYSIS.md
 adrs = [int(x) for x in re.findall(r"^## ADR-(\d+)", read("docs/decision_log.md"), re.M)]
 if adrs != list(range(1, len(adrs) + 1)): err(f"ADR numbering not contiguous: {adrs}")
 
-# ---- 7. Committed experiments.csv must have no 'uninitialized' git_commit rows (S-01)
+# ---- 7. Committed experiments.csv must have valid git_commit and provenance (S-01 / P1-11)
 exp_csv = ROOT / "reports" / "experiments.csv"
 if exp_csv.is_file():
     import csv as _csv
     with exp_csv.open("r", encoding="utf-8", newline="") as _f:
         for idx, row in enumerate(_csv.DictReader(_f), start=2):
             gc = (row.get("git_commit") or "").strip()
+            prov = (row.get("provenance") or "").strip()
             if not gc or gc == "uninitialized":
                 err(f"reports/experiments.csv line {idx} has invalid git_commit={gc!r}")
+                break
+            if prov not in {"retroactive", "live_git"}:
+                err(f"reports/experiments.csv line {idx} has invalid provenance={prov!r}")
+                break
+            if gc == "086f699" and prov != "retroactive":
+                err(f"reports/experiments.csv line {idx} has pre-git baseline commit 086f699 without provenance='retroactive'")
                 break
 
 # ---- 8. External trusted-bundle hashes must match committed freeze manifests (S-06)

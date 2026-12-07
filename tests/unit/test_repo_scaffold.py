@@ -156,9 +156,13 @@ def test_committed_deliverables_and_reports_satisfy_srs_contracts() -> None:
     assert len(re.findall(r"^### H\d+\b", dl_text, re.M)) >= 5
     assert len(re.findall(r"^## ADR-\d+", dl_text, re.M)) >= 12
 
-    # FEAT-007 & MODEL-001 & MODEL-004: experiments.csv + phase3_baseline_report
+    # FEAT-007 & MODEL-001 & MODEL-004: experiments.csv + phase3_baseline_report + P1-11 provenance
     with (ROOT / "reports" / "experiments.csv").open("r", encoding="utf-8", newline="") as handle:
         exp_rows = list(csv.DictReader(handle))
+    assert len(exp_rows) == 55
+    assert all(r["git_commit"] == "086f699" and r["provenance"] == "retroactive" for r in exp_rows)
+    prov_doc = (ROOT / "PROVENANCE.md").read_text(encoding="utf-8")
+    assert all(tok in prov_doc for tok in ("a320a3f4", "14c4583", "64", "55"))
     algos = {r["algorithm"] for r in exp_rows}
     assert {
         "DummyClassifier",

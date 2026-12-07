@@ -10,7 +10,7 @@
 
 ## Executive Summary
 
-RankGuard is a CPU-only, policy-aware tabular decision system engineered under strict pre-registration, chronological split integrity, and fail-closed operational governance. Rather than chasing inflated benchmark scores through random shuffling, calendar/channel proxy memorization, or post-call `duration` leakage, RankGuard enforces an immutable four-block chronological split over the `41,188`-row UCI Bank Marketing sequence:
+RankGuard is a CPU-only, policy-aware tabular decision system anchored by pre-registered rules (`v1.3` planning kit & unchanged `ADR-009`/`ADR-010`, per `PROVENANCE.md` — Phases 1–6 and Stage 7A predated `.git` init at `086f699`, while `.git` immutably precedes any `final_test` evaluation), chronological split integrity, and fail-closed operational governance. Rather than chasing inflated benchmark scores through random shuffling, calendar/channel proxy memorization, or post-call `duration` leakage, RankGuard enforces an immutable four-block chronological split over the `41,188`-row UCI Bank Marketing sequence:
 
 - `train [0, 24712)` (`4.81%` prevalence) for preprocessing fit, forward-fold model selection, Lab A workload fitting, and Lab B anomaly thresholding;
 - `calibration [24712, 28831)` (`10.15%` prevalence) exclusively for sigmoid probability calibration (`FrozenEstimator` + `CalibratedClassifierCV`);

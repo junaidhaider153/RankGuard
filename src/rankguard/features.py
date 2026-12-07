@@ -61,6 +61,7 @@ EXPERIMENT_CSV_COLUMNS: tuple[str, ...] = (
     "status",
     "artifact_path",
     "decision",
+    "provenance",
 )
 
 CUSTOMER_COLUMNS: tuple[str, ...] = (
@@ -679,6 +680,7 @@ def _evaluate_forward_folds(
     decision: str,
     warnings_note: str = "",
     artifact_path: str = "",
+    provenance: str = "live_git",
 ) -> dict[str, Any]:
     assert_no_final_test_rows(train_df, cfg)
     y_bin = (train_df[cfg.dataset.target_column].astype(str) == cfg.dataset.positive_label).astype(
@@ -752,6 +754,7 @@ def _evaluate_forward_folds(
         "status": "completed",
         "artifact_path": artifact_path,
         "decision": decision,
+        "provenance": provenance,
         "fold_aucs": [round(x, 6) for x in fold_aucs],
     }
 
@@ -771,16 +774,25 @@ def append_experiments_csv(rows: list[dict[str, Any]], csv_path: Path) -> Path:
 
     for row in rows:
         rid = str(row["run_id"])
-        clean_row = {col: str(row.get(col, "")) for col in EXPERIMENT_CSV_COLUMNS}
+        clean_row = {
+            col: str(row.get(col, "live_git" if col == "provenance" else ""))
+            for col in EXPERIMENT_CSV_COLUMNS
+        }
+        if not clean_row["provenance"].strip():
+            clean_row["provenance"] = "live_git"
         if rid not in existing:
             ordered_ids.append(rid)
         existing[rid] = clean_row
 
     with csv_path.open("w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(EXPERIMENT_CSV_COLUMNS))
+        writer = csv.DictWriter(f, fieldnames=list(EXPERIMENT_CSV_COLUMNS), lineterminator="\n")
         writer.writeheader()
         for rid in ordered_ids:
-            writer.writerow(existing[rid])
+            existing_row = {
+                col: str(existing[rid].get(col, "live_git" if col == "provenance" else ""))
+                for col in EXPERIMENT_CSV_COLUMNS
+            }
+            writer.writerow(existing_row)
     return csv_path
 
 
