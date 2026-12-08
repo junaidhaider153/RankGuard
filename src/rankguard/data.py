@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import importlib.util
 import io
 import json
 import os
@@ -251,6 +252,15 @@ def _write_data_manifest(
     return manifest_path
 
 
+def _require_pyarrow() -> None:
+    """Fail with actionable install instructions when optional `pyarrow` is absent (P2-3)."""
+    if importlib.util.find_spec("pyarrow") is None:
+        raise ImportError(
+            "Parquet dataset I/O requires optional 'pyarrow' dependency. "
+            'Install with `pip install "rankguard[train]"` (or `pip install -r requirements.txt`).'
+        )
+
+
 def _seal_partitions(
     df: pd.DataFrame,
     *,
@@ -263,6 +273,7 @@ def _seal_partitions(
     dev_df = df.iloc[0:final_start].copy()
     sealed_df = df.iloc[final_start:final_end].copy()
 
+    _require_pyarrow()
     dev_path.parent.mkdir(parents=True, exist_ok=True)
     sealed_path.parent.mkdir(parents=True, exist_ok=True)
     dev_df.to_parquet(dev_path, index=False, engine="pyarrow")
@@ -369,6 +380,7 @@ def acquire_dataset(
         )
         final_start, _ = config.splits.partitions.final_test
         dev_df = df.iloc[0:final_start].copy()
+        _require_pyarrow()
         dev_target.parent.mkdir(parents=True, exist_ok=True)
         dev_df.to_parquet(dev_target, index=False, engine="pyarrow")
         total_rows = len(df)
@@ -446,6 +458,7 @@ def load_dev_data(
         raise DataContractError(
             f"Development dataset not found at {resolved}. Run `rankguard acquire` first."
         )
+    _require_pyarrow()
     df = pd.read_parquet(resolved, engine="pyarrow")
     assert_no_final_test_rows(df, config)
     validate_record_id_order(df[config.dataset.metadata_id_column], expected_start=0)
@@ -566,6 +579,7 @@ def load_final_test(
             f"Sealed final-test parquet not found at {resolved_sealed}. "
             "Set RANKGUARD_SEALED_TEST_PATH to the relocated sealed file after freeze sign-off."
         )
+    _require_pyarrow()
     df = pd.read_parquet(resolved_sealed, engine="pyarrow")
     start, end = config.splits.partitions.final_test
     validate_record_id_order(df[config.dataset.metadata_id_column], expected_start=start)

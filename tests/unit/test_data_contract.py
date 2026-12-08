@@ -26,6 +26,7 @@ from rankguard.config import (
 from rankguard.data import (
     acquire_dataset,
     extract_member_from_nested_zip,
+    load_dev_data,
     verify_and_load_raw_csv,
 )
 from rankguard.validation import (
@@ -216,6 +217,49 @@ def test_cli_handover_builds_archive() -> None:
     assert result.exit_code == 0, result.output
     assert "handover" in result.output.lower()
     assert (get_repo_root() / "handover" / "rankguard-handover.zip").is_file()
+
+
+@pytest.mark.req("NFR-001", "DATA-001")
+def test_p23_optional_typer_and_pyarrow_import_errors(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """P2-3: Missing optional typer/pyarrow emit actionable rankguard[train] ImportError."""
+    import builtins
+    import importlib.util
+
+    real_find_spec = importlib.util.find_spec
+
+    def _no_pyarrow_spec(name: str, package: str | None = None) -> object | None:
+        if name == "pyarrow":
+            return None
+        return real_find_spec(name, package)
+
+    monkeypatch.setattr(importlib.util, "find_spec", _no_pyarrow_spec)
+    dummy_dev = tmp_path / "dev.parquet"
+    dummy_dev.write_bytes(b"placeholder")
+    with pytest.raises(ImportError, match=r"rankguard\[train\]"):
+        load_dev_data(load_bank_marketing_config(), dev_path=dummy_dev)
+
+    real_import = builtins.__import__
+
+    def _no_typer_import(
+        name: str,
+        globals_: dict[str, object] | None = None,
+        locals_: dict[str, object] | None = None,
+        fromlist: tuple[str, ...] = (),
+        level: int = 0,
+    ) -> object:
+        if name == "typer" or name.startswith("typer."):
+            raise ImportError("simulated missing typer")
+        return real_import(name, globals_, locals_, fromlist, level)
+
+    cli_path = get_repo_root() / "src" / "rankguard" / "cli.py"
+    spec = importlib.util.spec_from_file_location("_test_cli_no_typer", cli_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    monkeypatch.setattr(builtins, "__import__", _no_typer_import)
+    with pytest.raises(ImportError, match=r"rankguard\[train\]"):
+        spec.loader.exec_module(mod)
 
 
 @pytest.mark.req("DATA-006", "SPLIT-003")

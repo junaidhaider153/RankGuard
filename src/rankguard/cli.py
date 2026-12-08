@@ -10,7 +10,14 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import pandas as pd
-import typer
+
+try:
+    import typer
+except ImportError as exc:
+    raise ImportError(
+        "RankGuard CLI requires optional 'typer' dependency. "
+        'Install with `pip install "rankguard[train]"` (or `pip install -r requirements.txt`).'
+    ) from exc
 
 from rankguard.chaos import run_all_chaos_drills
 from rankguard.config import get_repo_root, load_bank_marketing_config
