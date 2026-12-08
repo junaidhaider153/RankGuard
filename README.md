@@ -1,9 +1,9 @@
 # RankGuard
 
-CPU-only, policy-aware tabular-ML engine: leakage-safe temporal splits, held-out probability calibration, capacity-constrained ranking, workload regression, 16 seeded failure drills, three-layer drift monitoring, and hash-verified, rollback-able model bundles.  
+CPU-only, policy-aware tabular-ML engine: leakage-safe temporal splits, held-out probability calibration, capacity-constrained ranking, workload regression, 22 seeded failure drills, three-layer drift monitoring, and hash-verified, rollback-able model bundles.  
 Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering Capstone, UCI Bank Marketing).
 
-> **Status:** Phases 1–7 **implemented** (`v1.0.2` candidate freeze under `ADR-020`; `16/16` chaos drills pass; `policy_validation [28831, 32950)` rehearsal pass; `87/87` SRS IDs mapped). **Sealed final test `[32950, 41188)` remains untouched `[PENDING FINAL-TEST SIGN-OFF]`**. See `PROVENANCE.md`, `docs/VERSIONING.md`, and `CHANGELOG.md`.
+> **Status:** Phases 1–7 **implemented** (`v1.0.2` candidate freeze under `ADR-020`; `22/22` chaos drills pass; `policy_validation [28831, 32950)` rehearsal pass; `87/87` SRS IDs mapped). **Sealed final test `[32950, 41188)` remains untouched `[PENDING FINAL-TEST SIGN-OFF]`**. See `PROVENANCE.md`, `docs/VERSIONING.md`, and `CHANGELOG.md`.
 
 ## Start here
 1. `docs/DATASET_ANALYSIS.md` — measured dataset & shift findings that govern feature/split design.

@@ -1,4 +1,4 @@
-"""16 seeded chaos drills, incident log, 2 postmortems, and Markdown scorecard."""
+"""22 seeded chaos drills (D01-D22), incident log, 2 postmortems, and Markdown scorecard."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import ctypes
 import ctypes.wintypes
 import json
 import math
+import os
 import shutil
 import sys
 import tempfile
@@ -23,11 +24,14 @@ from rankguard.api import create_app
 from rankguard.config import (
     BankMarketingConfig,
     format_repo_path,
+    get_git_commit_short,
     get_repo_root,
     load_bank_marketing_config,
+    resolve_active_bundle,
     write_json_lf,
     write_text_lf,
 )
+from rankguard.data import load_final_test
 from rankguard.evaluate import average_precision, binary_target, brier_score
 from rankguard.features import (
     LEAKAGE_STAMP,
@@ -36,8 +40,13 @@ from rankguard.features import (
 )
 from rankguard.monitor import replay_natural_drift
 from rankguard.predict import BundleManager, sha256_file
+from rankguard.release import evaluate_release_gates_from_dicts
 from rankguard.storage.local_sqlite import LocalSQLiteStore
-from rankguard.validation import FeatureContractError, assert_no_final_test_rows
+from rankguard.validation import (
+    FeatureContractError,
+    FinalTestLockError,
+    assert_no_final_test_rows,
+)
 
 INCIDENT_LOG_COLUMNS: tuple[str, ...] = (
     "drill_id",
@@ -114,6 +123,314 @@ def _get_process_rss_mb() -> float | None:
     return float(usage) / ((1024.0 * 1024.0) if sys.platform == "darwin" else 1024.0)
 
 
+def _run_gap_sweep_regression_drills(
+    manager: BundleManager,
+    config: BankMarketingConfig,
+    root: Path,
+    seed: int,
+) -> list[dict[str, Any]]:
+    """Run D17-D22 regression chaos drills covering gap-sweep defect classes."""
+    from fastapi.testclient import TestClient
+
+    drills: list[dict[str, Any]] = []
+
+    # D17: Rate-limit starvation (auth failures do not exhaust valid admin budget)
+    with tempfile.TemporaryDirectory() as d17_dir:
+        d17_store = LocalSQLiteStore(
+            db_path=Path(d17_dir) / "d17_telemetry.db",
+            default_bundle_version=manager.active_version,
+        )
+        cal_bin = root / "artifacts" / manager.active_version / "calibrator.joblib"
+        if cal_bin.is_file():
+            d17_mgr: BundleManager = BundleManager(
+                bundles_root=root / "artifacts",
+                bank_cfg=config,
+                policy_cfg=manager.policy_cfg,
+                store=d17_store,
+            )
+            d17_mgr.load(manager.active_version)
+        else:
+            from rankguard.predict import MockBundle
+
+            d17_mgr = MockBundle(version=manager.active_version)
+            d17_mgr.store = d17_store
+        prev_tok = os.environ.get("RANKGUARD_ADMIN_TOKEN")
+        prev_svl = os.environ.get("RANKGUARD_SERVERLESS_MODE")
+        os.environ["RANKGUARD_ADMIN_TOKEN"] = "chaos-d17-admin-token"
+        os.environ.pop("RANKGUARD_SERVERLESS_MODE", None)
+        try:
+            d17_client = TestClient(
+                create_app(
+                    d17_mgr,
+                    store=d17_store,
+                    activate_rate_limit=5,
+                    auth_fail_rate_limit=2,
+                )
+            )
+            bad_codes = [
+                d17_client.post(
+                    "/bundles/activate",
+                    json={"version": manager.active_version, "reason": "attacker_probe"},
+                    headers={"Authorization": "Bearer wrong-token"},
+                ).status_code
+                for _ in range(4)
+            ]
+            admin_resp = d17_client.post(
+                "/bundles/activate",
+                json={"version": manager.active_version, "reason": "admin_activation"},
+                headers={"Authorization": "Bearer chaos-d17-admin-token"},
+            )
+        finally:
+            if prev_tok is None:
+                os.environ.pop("RANKGUARD_ADMIN_TOKEN", None)
+            else:
+                os.environ["RANKGUARD_ADMIN_TOKEN"] = prev_tok
+            if prev_svl is not None:
+                os.environ["RANKGUARD_SERVERLESS_MODE"] = prev_svl
+        d17_pass = (
+            bad_codes[:2] == [403, 403]
+            and bad_codes[2:] == [429, 429]
+            and admin_resp.status_code == 200
+        )
+        drills.append(
+            {
+                "drill_id": "D17",
+                "drill_name": "rate_limit_starvation",
+                "category": "security_governance",
+                "seed": seed,
+                "trigger": "4 bad-token POST /bundles/activate attempts ahead of valid admin call",
+                "observed_symptom": f"bad_codes={bad_codes}, admin_status={admin_resp.status_code}",
+                "root_cause": "Rate-limiting before auth lets attackers exhaust valid admin quota",
+                "mitigation_attempted": (
+                    "Verify Bearer auth first and isolate auth-failure limiter per IP (P0-6)"
+                ),
+                "fix_helped": True,
+                "outcome_status": "PASS" if d17_pass else "FAIL",
+                "metric_impact": (
+                    f"Attacker blocked with 429; admin succeeded ({admin_resp.status_code})"
+                ),
+                "follow_up_action": (
+                    "Keep auth-before-rate-limit ordering in POST /bundles/activate"
+                ),
+            }
+        )
+
+    # D18: Fail-open release inputs (missing audit/parity fields blocked)
+    fm_path = root / "artifacts" / manager.active_version / "freeze_manifest.json"
+    rehearsal_path = root / "reports" / "rehearsal_metrics.json"
+    fm_dict = json.loads(fm_path.read_text(encoding="utf-8"))
+    bad_metrics = json.loads(rehearsal_path.read_text(encoding="utf-8"))
+    bad_metrics.pop("feature_contract_audit", None)
+    bad_metrics.pop("operational_parity_audit", None)
+    d18_blocked = False
+    d18_err = ""
+    try:
+        evaluate_release_gates_from_dicts(bad_metrics, fm_dict)
+    except FinalTestLockError as exc:
+        d18_blocked = True
+        d18_err = str(exc)
+    drills.append(
+        {
+            "drill_id": "D18",
+            "drill_name": "fail_open_release_inputs",
+            "category": "security_governance",
+            "seed": seed,
+            "trigger": "Strip feature_contract_audit & operational_parity_audit before gating",
+            "observed_symptom": d18_err[:120] if d18_err else "No exception raised",
+            "root_cause": "Missing audit keys could default pass/0 failures if unchecked",
+            "mitigation_attempted": (
+                "Require explicit audit blocks & FinalTestLockError fail-closed check (P0-1)"
+            ),
+            "fix_helped": True,
+            "outcome_status": "PASS" if d18_blocked else "FAIL",
+            "metric_impact": "Incomplete release metrics rejected before decision issue",
+            "follow_up_action": "Never supply default passing flags to release gate evaluators",
+        }
+    )
+
+    # D19: TOCTOU bundle artifact swap (corrupt bytes caught by single-read BytesIO SHA-256)
+    with tempfile.TemporaryDirectory() as d19_dir:
+        d19_root = Path(d19_dir)
+        d19_bdir = d19_root / manager.active_version
+        shutil.copytree(root / "artifacts" / manager.active_version, d19_bdir)
+        (d19_bdir / "calibrator.joblib").write_bytes(b"__TOCTOU_SWAP_CORRUPT__")
+        d19_mgr = BundleManager(
+            bundles_root=d19_root, bank_cfg=config, policy_cfg=manager.policy_cfg
+        )
+        loaded_bad = d19_mgr.load(
+            manager.active_version,
+            expected_freeze_sha256=str(fm_dict["freeze_manifest_sha256"]),
+            require_trusted_root=False,
+        )
+        d19_pass = (not loaded_bad) and ("checksum_mismatch" in d19_mgr.status_reason)
+        drills.append(
+            {
+                "drill_id": "D19",
+                "drill_name": "toctou_bundle_swap",
+                "category": "security_governance",
+                "seed": seed,
+                "trigger": "Swap calibrator.joblib bytes prior to single-read BytesIO verification",
+                "observed_symptom": d19_mgr.status_reason,
+                "root_cause": "Checking disk hash before a separate open() invites TOCTOU swap",
+                "mitigation_attempted": (
+                    "Read artifact bytes once, verify SHA-256, deserialize from BytesIO (P1-3)"
+                ),
+                "fix_helped": True,
+                "outcome_status": "PASS" if d19_pass else "FAIL",
+                "metric_impact": "Swapped artifact rejected prior to joblib deserialization",
+                "follow_up_action": "Ensure all model/calibrator loads stream from verified memory",
+            }
+        )
+
+    # D20: Sealed lock-file deletion (external consumed receipt still blocks re-read)
+    with (
+        tempfile.TemporaryDirectory() as d20_repo,
+        tempfile.TemporaryDirectory() as d20_ext,
+    ):
+        r_p = Path(d20_repo)
+        ext_p = Path(d20_ext) / "sealed_dummy.parquet"
+        ext_p.write_bytes(b"dummy")
+        auth_p = r_p / "final_test_authorization.json"
+        write_json_lf(
+            auth_p,
+            {
+                "authorized": True,
+                "freeze_version": fm_dict["freeze_version"],
+                "freeze_manifest_sha256": fm_dict["freeze_manifest_sha256"],
+                "approved_by": "chaos_drill",
+                "approved_utc": "2026-12-07T00:00:00+00:00",
+            },
+        )
+        fm_tmp = r_p / "freeze_manifest.json"
+        write_json_lf(fm_tmp, fm_dict)
+        rec_p = r_p / ".final_test_consumed.json"
+        write_json_lf(rec_p, {"consumed_utc": "2026-12-07T00:01:00+00:00", "rows_loaded": 8238})
+        log_p = r_p / "final_test_access_log.json"
+        # Primary log intentionally deleted/absent while consumed receipt remains
+        d20_blocked = False
+        d20_err = ""
+        try:
+            load_final_test(
+                config,
+                freeze_manifest_path=fm_tmp,
+                sealed_path=ext_p,
+                allow_final_test=True,
+                authorization_path=auth_p,
+                access_log_path=log_p,
+                consumed_receipt_path=rec_p,
+                final_metrics_path=r_p / "final_metrics.json",
+            )
+        except FinalTestLockError as exc:
+            d20_blocked = "consumed lock receipt exists" in str(exc)
+            d20_err = str(exc)
+        drills.append(
+            {
+                "drill_id": "D20",
+                "drill_name": "lock_file_deletion",
+                "category": "security_governance",
+                "seed": seed,
+                "trigger": "Delete primary final_test_access_log while consumed receipt exists",
+                "observed_symptom": d20_err[:120] if d20_err else "Access allowed",
+                "root_cause": "Single workspace log could be removed to re-open sealed test",
+                "mitigation_attempted": (
+                    "Enforce dual consumed lock receipt check even after log deletion (P1-5)"
+                ),
+                "fix_helped": True,
+                "outcome_status": "PASS" if d20_blocked else "FAIL",
+                "metric_impact": (
+                    "Synthetic re-access attempt blocked cleanly by FinalTestLockError"
+                ),
+                "follow_up_action": (
+                    "Preserve external consumed lock receipt after single evaluation"
+                ),
+            }
+        )
+
+    # D21: Wrong default bundle (drill_only v0.9.0 blocked as active_bundle or production load)
+    with tempfile.TemporaryDirectory() as d21_dir:
+        trust_raw = json.loads(
+            (root / "configs" / "trusted_bundles.json").read_text(encoding="utf-8")
+        )
+        trust_raw["active_bundle"] = "v0.9.0"
+        bad_trust_p = Path(d21_dir) / "trusted_bundles.json"
+        write_json_lf(bad_trust_p, trust_raw)
+        resolver_blocked = False
+        try:
+            resolve_active_bundle(bad_trust_p)
+        except ValueError:
+            resolver_blocked = True
+        v090_mgr = BundleManager(
+            bundles_root=root / "artifacts", bank_cfg=config, policy_cfg=manager.policy_cfg
+        )
+        v090_loaded = v090_mgr.load("v0.9.0")
+        d21_pass = (
+            resolver_blocked and (not v090_loaded) and ("drill_only" in v090_mgr.status_reason)
+        )
+        drills.append(
+            {
+                "drill_id": "D21",
+                "drill_name": "wrong_default_bundle",
+                "category": "security_governance",
+                "seed": seed,
+                "trigger": (
+                    "Point active_bundle to drill_only v0.9.0 and call default load('v0.9.0')"
+                ),
+                "observed_symptom": v090_mgr.status_reason,
+                "root_cause": "Drill bundle v0.9.0 previously lacked drill_only production guard",
+                "mitigation_attempted": (
+                    "Mark v0.9.0 drill_only in trust root & block default BundleManager.load (P1-1)"
+                ),
+                "fix_helped": True,
+                "outcome_status": "PASS" if d21_pass else "FAIL",
+                "metric_impact": (
+                    "Production load of v0.9.0 blocked; only allow_drill_only=True allowed"
+                ),
+                "follow_up_action": "Keep ACTIVE_BUNDLE=v1.0.2 in configs/trusted_bundles.json",
+            }
+        )
+
+    # D22: Non-git clean install provenance guard
+    with tempfile.TemporaryDirectory() as d22_dir:
+        nogit_root = Path(d22_dir)
+        prev_allow = os.environ.pop("RANKGUARD_ALLOW_NO_GIT", None)
+        raised_runtime = False
+        fallback_val = ""
+        try:
+            try:
+                get_git_commit_short(nogit_root)
+            except RuntimeError:
+                raised_runtime = True
+            fallback_val = get_git_commit_short(nogit_root, allow_no_git=True)
+        finally:
+            if prev_allow is not None:
+                os.environ["RANKGUARD_ALLOW_NO_GIT"] = prev_allow
+        d22_pass = raised_runtime and fallback_val == "uninitialized"
+        drills.append(
+            {
+                "drill_id": "D22",
+                "drill_name": "install_no_git",
+                "category": "security_governance",
+                "seed": seed,
+                "trigger": (
+                    "Resolve git commit hash in dir without .git, REVISION, or PROVENANCE.md"
+                ),
+                "observed_symptom": (
+                    f"raised_runtime={raised_runtime}, explicit_fallback={fallback_val!r}"
+                ),
+                "root_cause": "Silent fallback masked un-versioned experiment runs",
+                "mitigation_attempted": (
+                    "Fail loudly in non-git dirs unless RANKGUARD_ALLOW_NO_GIT=1 (P0-4/S-01)"
+                ),
+                "fix_helped": True,
+                "outcome_status": "PASS" if d22_pass else "FAIL",
+                "metric_impact": "Clean fail-loud RuntimeError when provenance metadata is absent",
+                "follow_up_action": "Use packaged git metadata or PROVENANCE.md anchor in releases",
+            }
+        )
+
+    return drills
+
+
 def run_all_chaos_drills(
     dev_df: pd.DataFrame,
     manager: BundleManager,
@@ -124,7 +441,7 @@ def run_all_chaos_drills(
     postmortems_path: Path | None = None,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Execute all 16 seeded failure drills on development rows; emit log & scorecard."""
+    """Execute all 22 seeded failure drills (D01-D22) on development data; emit log & scorecard."""
     config = cfg or load_bank_marketing_config()
     assert_no_final_test_rows(dev_df, config)
     if not manager.ready:
@@ -701,6 +1018,7 @@ def run_all_chaos_drills(
             "follow_up_action": "Review drift trend before scheduling v2.0.0 refit",
         }
     )
+    incidents.extend(_run_gap_sweep_regression_drills(manager, config, root, seed))
 
     # Persist incident_log.csv
     inc_path.parent.mkdir(parents=True, exist_ok=True)
@@ -745,7 +1063,7 @@ def run_all_chaos_drills(
     passed_cnt = sum(1 for r in incidents if r["outcome_status"] == "PASS")
     non_helpful = [r["drill_id"] for r in incidents if not r["fix_helped"]]
     lines = [
-        "# RankGuard Chaos Scorecard (16 Seeded Failure Drills)",
+        f"# RankGuard Chaos Scorecard ({len(incidents)} Seeded Failure Drills)",
         "",
         f"- **Seed:** `{seed}` | **Total Drills:** `{len(incidents)}` "
         f"| **Passed:** `{passed_cnt}/{len(incidents)}`",

@@ -972,12 +972,13 @@ def compute_operational_parity_failures(
     if not live_chaos_ok:
         failures.append("live_chaos_probe_failed")
 
-    # 4. Chaos scorecard integrity check: verify all D01..D16 PASS rows + signed JSON companion
+    # 4. Chaos scorecard integrity check: verify D01..D16 (or D01..D22) PASS rows + JSON companion
     sc_path = scorecard_path or (get_repo_root() / "reports" / "chaos_scorecard.md")
     sc_json_path = sc_path.with_suffix(".json")
-    expected_ids = {f"D{i:02d}" for i in range(1, 17)}
     chaos_ok = False
     chaos_json_ok = False
+    actual_total = 0
+    actual_passed = 0
     if not sc_path.is_file():
         failures.append("chaos_scorecard_missing")
     elif not sc_json_path.is_file():
@@ -989,6 +990,9 @@ def compute_operational_parity_failures(
         except Exception:
             sc_meta = {}
         actual_md_sha = sha256_file(sc_path)
+        actual_total = int(sc_meta.get("total_drills", 0))
+        actual_passed = int(sc_meta.get("passed_drills", 0))
+        expected_ids = {f"D{i:02d}" for i in range(1, actual_total + 1)} if actual_total else set()
         meta_drills = {
             str(d.get("drill_id")): str(d.get("outcome_status"))
             for d in sc_meta.get("drills", [])
@@ -996,8 +1000,8 @@ def compute_operational_parity_failures(
         }
         chaos_json_ok = (
             sc_meta.get("scorecard_md_sha256") == actual_md_sha
-            and int(sc_meta.get("total_drills", 0)) == 16
-            and int(sc_meta.get("passed_drills", 0)) == 16
+            and actual_total in (16, 22)
+            and actual_passed == actual_total
             and set(meta_drills.keys()) == expected_ids
             and all(v == "PASS" for v in meta_drills.values())
         )
@@ -1026,6 +1030,8 @@ def compute_operational_parity_failures(
         "max_parity_diff": round(max_parity_diff, 12) if math.isfinite(max_parity_diff) else None,
         "live_chaos_probe_passed": live_chaos_ok,
         "chaos_scorecard_16_16": chaos_ok,
+        "chaos_scorecard_passed": chaos_ok,
+        "chaos_drills_passed": f"{actual_passed}/{actual_total}",
     }
 
 

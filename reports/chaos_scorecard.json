@@ -2,14 +2,14 @@
   "schema_version": "chaos_scorecard_v1",
   "seed": 42,
   "bundle_version": "v1.0.2",
-  "total_drills": 16,
-  "passed_drills": 16,
+  "total_drills": 22,
+  "passed_drills": 22,
   "non_helpful_fixes": [
     "D05",
     "D11"
   ],
-  "scorecard_md_sha256": "3e8330b9043fdc5b1fdd4bb404fac6a340f19dbb221734e9ff6652008edf623b",
-  "incident_log_sha256": "bb77c2f04d35bc48f3d5ffce23168eb51bf25fc8aee4ac5bd2bac51b8449f3be",
+  "scorecard_md_sha256": "84b499d39d75b12afbf44963ace15ee6fad3b23c5760e2c6fcf866aa683939b2",
+  "incident_log_sha256": "b120e6d1133049da18634f55ecf5ef589cd547886cb2be296437e10b62b03f1a",
   "drills": [
     {
       "drill_id": "D01",
@@ -120,6 +120,48 @@
       "drill_id": "D16",
       "drill_name": "Delayed-label replay & natural drift",
       "category": "modeling_runtime",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D17",
+      "drill_name": "rate_limit_starvation",
+      "category": "security_governance",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D18",
+      "drill_name": "fail_open_release_inputs",
+      "category": "security_governance",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D19",
+      "drill_name": "toctou_bundle_swap",
+      "category": "security_governance",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D20",
+      "drill_name": "lock_file_deletion",
+      "category": "security_governance",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D21",
+      "drill_name": "wrong_default_bundle",
+      "category": "security_governance",
+      "fix_helped": true,
+      "outcome_status": "PASS"
+    },
+    {
+      "drill_id": "D22",
+      "drill_name": "install_no_git",
+      "category": "security_governance",
       "fix_helped": true,
       "outcome_status": "PASS"
     }

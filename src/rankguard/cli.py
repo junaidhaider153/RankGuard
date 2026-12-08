@@ -228,7 +228,7 @@ def chaos_run(
     ] = None,
     seed: Annotated[int, typer.Option("--seed", help="Random seed for drills.")] = 42,
 ) -> None:
-    """Execute all 16 seeded failure drills and write the Markdown scorecard."""
+    """Execute all 22 seeded failure drills (D01-D22) and write the Markdown scorecard."""
     cfg = load_bank_marketing_config()
     dev_df = load_dev_data(cfg)
     store = get_telemetry_store()

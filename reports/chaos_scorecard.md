@@ -1,6 +1,6 @@
-# RankGuard Chaos Scorecard (16 Seeded Failure Drills)
+# RankGuard Chaos Scorecard (22 Seeded Failure Drills)
 
-- **Seed:** `42` | **Total Drills:** `16` | **Passed:** `16/16`
+- **Seed:** `42` | **Total Drills:** `22` | **Passed:** `22/22`
 - **Non-helpful attempted fixes (`fix_helped=False`):** `D05, D11`
 - **Incident Log:** `reports/incident_log.csv` | **Postmortems:** `reports/postmortems.md`
 
@@ -20,5 +20,11 @@
 | D12 | Duration leakage trap + production exclusion | modeling_runtime | Yes | **PASS** | Zero production leakage possible; demo stamped |
 | D13 | Overfitting deep tree vs regularized tree | modeling_runtime | Yes | **PASS** | Deep tree memorized train (gap=0.4361) |
 | D14 | Invalid hyperparameter + corrupt artifact readiness 503 | modeling_runtime | Yes | **PASS** | Prevented serving corrupted probabilities |
-| D15 | CPU resource pressure (max 1,000-row batch) | modeling_runtime | Yes | **PASS** | Process RSS 217.45 MB (traced delta 1.25 MB) << 8 GB budget |
+| D15 | CPU resource pressure (max 1,000-row batch) | modeling_runtime | Yes | **PASS** | Process RSS 218.66 MB (traced delta 1.25 MB) << 8 GB budget |
 | D16 | Delayed-label replay & natural drift | modeling_runtime | Yes | **PASS** | Natural drift alerts fired without triggering auto-retrain |
+| D17 | rate_limit_starvation | security_governance | Yes | **PASS** | Attacker blocked with 429; admin succeeded (200) |
+| D18 | fail_open_release_inputs | security_governance | Yes | **PASS** | Incomplete release metrics rejected before decision issue |
+| D19 | toctou_bundle_swap | security_governance | Yes | **PASS** | Swapped artifact rejected prior to joblib deserialization |
+| D20 | lock_file_deletion | security_governance | Yes | **PASS** | Synthetic re-access attempt blocked cleanly by FinalTestLockError |
+| D21 | wrong_default_bundle | security_governance | Yes | **PASS** | Production load of v0.9.0 blocked; only allow_drill_only=True allowed |
+| D22 | install_no_git | security_governance | Yes | **PASS** | Clean fail-loud RuntimeError when provenance metadata is absent |
