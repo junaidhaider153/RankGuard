@@ -9,7 +9,7 @@
 | **Annotated Tag** | `pre-final-test` |
 | **Baseline Commit (full)** | `086f699aaed861230c52f451400866cc8232e3ba` |
 | **Baseline Commit (short)** | `086f699` |
-| **Author** | `Junaid Haider <junaidhaiderofficial1@gmail.com>` |
+| **Author** | `Junaid Haider <junaid@users.noreply.github.com>` |
 | **Freeze Manifest Version** | `v1.0.0` (`2026-11-30T21:02:25.393066+00:00`) |
 | **Freeze Manifest SHA-256** | `a984afbff28ae66f2091d9140f608a56f374aba7e80924d8dee685c2f66ea88b` |
 | **Dataset SHA-256** | `74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8` |

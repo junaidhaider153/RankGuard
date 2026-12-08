@@ -163,6 +163,7 @@ def test_committed_deliverables_and_reports_satisfy_srs_contracts() -> None:
     assert all(r["git_commit"] == "086f699" and r["provenance"] == "retroactive" for r in exp_rows)
     prov_doc = (ROOT / "PROVENANCE.md").read_text(encoding="utf-8")
     assert all(tok in prov_doc for tok in ("a320a3f4", "14c4583", "64", "55"))
+    assert "@gmail.com" not in prov_doc and "users.noreply.github.com" in prov_doc
     algos = {r["algorithm"] for r in exp_rows}
     assert {
         "DummyClassifier",
