@@ -368,3 +368,46 @@ def test_p19_handover_zip_complete_clean_and_passes_consistency(tmp_path: Path) 
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "consistency OK" in proc.stdout
+
+
+@pytest.mark.req("GOV-005", "NFR-008")
+def test_p25_notebooks_interpretation_and_duan_smearing_labels() -> None:
+    """P2-5: Dev notebooks 00..06 have Interpretation cells & consistent Duan smearing caveats."""
+    import json
+
+    for nb_name in (
+        "00_colab_bootstrap.ipynb",
+        "01_acquire_and_audit.ipynb",
+        "02_modeling_calibration_policy.ipynb",
+        "03_regression_lab.ipynb",
+        "04_unsupervised_lab.ipynb",
+        "05_incident_drills.ipynb",
+        "06_monitoring_and_rollback.ipynb",
+    ):
+        nb = json.loads((ROOT / "notebooks" / nb_name).read_text(encoding="utf-8"))
+        md_texts = [
+            "".join(cell.get("source", []))
+            for cell in nb["cells"]
+            if cell.get("cell_type") == "markdown"
+        ]
+        assert any("### Interpretation" in t for t in md_texts), (
+            f"Missing Interpretation: {nb_name}"
+        )
+        assert all("PENDING" not in t and "TODO" not in t for t in md_texts), nb_name
+
+    nb03 = json.loads((ROOT / "notebooks" / "03_regression_lab.ipynb").read_text(encoding="utf-8"))
+    nb03_md = "\n".join(
+        "".join(c.get("source", [])) for c in nb03["cells"] if c.get("cell_type") == "markdown"
+    )
+    assert "selected on policy validation" in nb03_md
+    for doc_path in (
+        ROOT / "docs" / "MODEL_CARD.md",
+        ROOT / "reports" / "FINAL_REPORT.md",
+        ROOT / "docs" / "decision_log.md",
+    ):
+        assert "selected on policy validation" in doc_path.read_text(encoding="utf-8")
+
+    assert "AFTER S-16..S-18" not in (ROOT / "docs" / "REPRODUCTION_LOG.md").read_text(
+        encoding="utf-8"
+    )
+    assert "CLI scoring on v1.0.1" not in (ROOT / "README.md").read_text(encoding="utf-8")

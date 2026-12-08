@@ -71,5 +71,5 @@ print('Colab parity PASS:', res['classification']['average_precision'], res['ope
 
 ## 4. Clean Colab Capture Slot (Post-Sweep Final Handover)
 
-- **Clean Colab CPU Execution Date:** `[PENDING FINAL HANDOVER PACKAGING AFTER S-16..S-18]`
+- **Clean Colab CPU Execution Date:** `[PENDING CLEAN COLAB RE-RUN ON v1.0.2]` (`S-16..S-18` notebook interpretations & Duan smearing caveat complete)
 - **Expected Assertion Targets:** `pip check` clean, `sha256sum -c checksums.sha256` `9/9 OK`, `max_parity_diff <= 1e-6`, `policy_validation` `AP == 0.180146`, `lift@20% == 1.631139`.

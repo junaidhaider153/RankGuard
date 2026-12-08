@@ -47,7 +47,7 @@ python scripts/check_consistency.py                        # configs, pins, spli
 ruff check src tests && ruff format --check src tests      # lint & formatting
 mypy src                                                   # strict static typing
 pytest tests/unit tests/integration -m "not final_test"    # unit + integration tests (never opens final_test)
-rankguard score-batch --input <csv> --output <csv>         # CLI scoring on v1.0.1
+rankguard score-batch --input <csv> --output <csv>         # CLI scoring on v1.0.2
 uvicorn rankguard.api:create_app --factory --port 8000     # FastAPI service (/health, /predict, /predict-batch)
 make handover                                              # cross-platform ZIP with binaries & SHA-256 checksums
 ```
