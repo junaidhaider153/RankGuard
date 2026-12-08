@@ -411,3 +411,30 @@ def test_p25_notebooks_interpretation_and_duan_smearing_labels() -> None:
         encoding="utf-8"
     )
     assert "CLI scoring on v1.0.1" not in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.req("GOV-005", "NFR-007")
+def test_p27_planning_docs_reconciliation_addenda_preserved_and_consistent() -> None:
+    """P2-7: All 7 v1.3 planning docs keep historical anchors and append v1.0.2 addenda."""
+    from rankguard.config import ACTIVE_BUNDLE
+    from rankguard.features import EXPERIMENT_CSV_COLUMNS
+
+    header = "## Implementation Reconciliation Addendum (`v1.0.2` / Post-Sweep `P0–P2`)"
+    for doc_name in (
+        "SRS.md",
+        "PRD.md",
+        "TRD.md",
+        "TDD.md",
+        "ARCHITECTURE.md",
+        "ROADMAP.md",
+        "availability_contract.md",
+    ):
+        text = (ROOT / "docs" / doc_name).read_text(encoding="utf-8")
+        assert header in text, f"Missing reconciliation addendum in docs/{doc_name}"
+        assert ACTIVE_BUNDLE in text
+
+    trd = (ROOT / "docs" / "TRD.md").read_text(encoding="utf-8")
+    assert str(len(EXPERIMENT_CSV_COLUMNS)) in trd
+    assert '"provenance"' in trd
+    assert "2,000" in trd
+    assert "22" in trd

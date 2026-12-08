@@ -232,3 +232,13 @@ Tolerances may be adjusted by the owner **before** freeze and never after. A `NO
 | 7 | Next.js dashboard + Supabase + Vercel (FR-10) | Med (portfolio) / 0 (rubric) | High | Phase 8, only after Phases 1–7 are green |
 | 8 | SHAP, MLflow, Streamlit, Docker | Low–Med | Med | Optional; CSV/JSON log + permutation importance already satisfy the rubric |
 | — | Deep learning, AutoML, GPU libraries, real banking compliance | — | — | **Out of scope** (assignment p.1; adds complexity without adding evidence) |
+
+---
+
+## Implementation Reconciliation Addendum (`v1.0.2` / Post-Sweep `P0–P2`)
+
+> Preserves historical `v1.3` product scope verbatim while recording implemented `v1.0.2` updates:
+
+- **Active Freeze Candidate (`v1.0.2`):** `v1.0.0` (`2026-11-30`) was succeeded by measurement-only re-freezes `v1.0.1` (`ADR-019`, `2,000` MBB resamples) and **`v1.0.2`** (`ADR-020` / `D-5`), keeping all `9/9` trained model, calibrator, schema, policy, and lab binaries byte-identical while updating release gates to `1,000`-row chunked `lift@20%` (`G-2`), chunked value uplift over random (`G-1`), `Brier Skill Score > 0` (`G-3`), non-random heuristic comparators (`G-4`), and pre-committed `D-6` conditional outcome templates. `v0.9.0` is locked as `drill_only` (`D-7`).
+- **Experiments & Provenance (`P1-11`):** `reports/experiments.csv` carries `21` columns (`provenance` added) with `55` deduplicated baseline rows from commit `086f699` tagged `provenance=retroactive` (`64 -> 55` duplicate Phase 3 removal in `14c4583`) and new live runs tagged `provenance=live_git`; external `v1.3` archive digest `a320a3f4…ab22` anchors pre-registration (`PROVENANCE.md`).
+- **Operational Scope & Phase 8 Separation:** Implemented **`22/22`** chaos drills (`D01–D22`, `P2-6`), `https://`-only alert webhooks (`P2-1`), SHA-256-pinned `monitoring_reference_stats.json` (`P2-2`), explicit `rankguard[train]` `ImportError` guards for lean serving (`P2-3`), and verified cross-OS CI/handover (`make handover` including `.github/`). `deploy/vercel/` remains an unverified Phase 8 draft (`ADR-013`).

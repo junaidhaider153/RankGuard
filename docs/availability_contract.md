@@ -67,3 +67,10 @@
 | `A_full` | — | Candidate |
 | `A_no_month` | `month` | Candidate |
 | `A_no_regime` | `month`, `day_of_week`, `contact` | **Default served** unless `A_full` beats it by > 2 × null SD in mean forward AP and in ≥ 2 of 3 folds |
+
+---
+
+## Implementation Reconciliation Addendum (`v1.0.2` / Post-Sweep `P0–P2`)
+
+- **Served Feature Variant (`ADR-009`, `schema_v1.0.0`):** `A_full` did not beat `A_no_regime` by `> 2 * null_sd` across `>= 2` of `3` forward folds (`LogReg` `+0.001254 < 0.004647`, `HGB` `-0.007578`, `0/3` wins). Production bundles `v1.0.0`–`v1.0.2` therefore freeze and serve **`A_no_regime`** (`10` raw inputs + pipeline-derived `has_prior_contact` and `pdays_clean` via `PdaysSentinelTransformer` + `SimpleImputer(strategy="median", keep_empty_features=True)`).
+- **Hard Contract Audit:** `duration` is strictly restricted to Lab A's target and the quarantined leakage demo (`LEAKAGE DEMO - DO NOT DEPLOY`), while `check_feature_contract_audit()` and API schema validation enforce zero forbidden or extra fields at inference and release gating.

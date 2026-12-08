@@ -85,3 +85,13 @@ stateDiagram-v2
 | **Showcase** (optional, Phase 8, unverified) | Next.js `web/` + FastAPI (Vercel, Python 3.12) + Supabase Postgres | server-side Supabase key only |
 
 Bundle layout: `clf_pipeline.joblib · calibrator.joblib · reg_pipeline.joblib · anomaly_detector.joblib · feature_schema.json · policy.json · reference_stats.json · signal_gate_report.json · freeze_manifest.json · checksums.sha256`.
+
+---
+
+## Implementation Reconciliation Addendum (`v1.0.2` / Post-Sweep `P0–P2`)
+
+> Preserves original `v1.3` architecture overview while reflecting the frozen `v1.0.2` runtime topology:
+
+- **Bundle Layout & Trust Root:** Active default bundle directory is `artifacts/v1.0.2/` (resolved via `ACTIVE_BUNDLE` in `configs/trusted_bundles.json`), including `reg_metadata.json` alongside the 9 core artifacts above, with single-read `BytesIO` SHA-256 verification prior to deserialization (`docs/THREAT_MODEL.md`) and `v0.9.0` gated `drill_only`.
+- **Monitoring & Sealed Test Boundaries:** Drift monitoring verifies SHA-256-pinned `reports/monitoring_reference_stats.json`, enforces read-only `BundleManager.reference_stats`, and restricts webhooks to `https://`. Sealed holdout `[32950, 41188)` requires `final_test_authorization.json` plus dual single-touch lock receipts (`load_final_test()`).
+- **CI & Packaging Boundaries:** Cross-OS GitHub Actions (`.github/workflows/ci.yml`, packaged in `handover/rankguard-handover.zip`) runs `--cov-fail-under=80` fast / `--cov-fail-under=85` nightly full-dev gates, `lean-serve-smoke` on `requirements-serve.txt`, and verifies `v0.9.0`–`v1.0.2` manifest checksums plus `21`-column `experiments.csv` (`provenance`) integrity.

@@ -32,3 +32,10 @@ Weeks are relative to your start date; map them to the real InvoZone deadline (t
 
 ## Definition of done (v1.0.0)
 All required phases and both labs complete; 16 drills reproduced; forbidden fields excluded by test; final test evaluated once and recorded; clean Colab CPU reproduction verified; dataset credited (Moro, Rita & Cortez, 2014, DOI 10.24432/C5K306); ≥ 12 decision-log entries; model card and release decision written; handover ZIP runs from the README.
+
+---
+
+## Implementation Reconciliation Addendum (`v1.0.2` / Post-Sweep `P0–P2`)
+
+- **Pre-Final-Test Completion Status:** Phases 1–7 (`v1.0.0` -> `v1.0.1` -> **`v1.0.2`**) and Gap Sweep v2 items (`D-5`–`D-7`, `P0-1`–`P0-6`, `P1-1`–`P1-11`, `P2-1`–`P2-7`) are complete with **`22/22`** chaos drills (`D01–D22`), **`20`** decision-log entries (`ADR-001–ADR-020`), `87/87` SRS traceability, `317.37 MB` lean serving stack, `217.45 MB` OS RSS, signed `reports/chaos_scorecard.json`, and self-verifying `handover/rankguard-handover.zip` (`.github/`, `scripts/check_consistency.py`, `PROVENANCE.md`, binaries).
+- **Remaining Held Gate:** Single-touch `final_test [32950, 41188)` evaluation (`notebooks/07_frozen_final_evaluation.ipynb`) and clean Colab `v1.0.2` parity capture remain `[PENDING FINAL-TEST SIGN-OFF]`; optional Phase 8 UI remains deferred (`ADR-013`).

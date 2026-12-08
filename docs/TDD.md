@@ -206,3 +206,13 @@ class TelemetryStore(Protocol):
 | **6** | 6–7 | `predict.py`, `api.py`, `cli.py`, `monitor.py`, `chaos.py`, `storage/local_sqlite.py` | Parity ≤ 1e-6; all test groups green; 16 drills; drift + rollback verified |
 | **7** | 8 | `reporting.py`, `release.py`, freeze, single-touch final test | Freeze committed; test evaluated once; CIs; model card; release decision; clean Colab repro; handover ZIP incl. binaries |
 | **8** | post | `supabase_store.py`, `api/`, `web/`, CI polish | Only after 1–7 are green; verified deploy; `v1.0.0` tag |
+
+---
+
+## Implementation Reconciliation Addendum (`v1.0.2` / Post-Sweep `P0–P2`)
+
+> Preserves historical `v1.3` module blueprint verbatim while documenting implemented `v1.0.2` engineering design:
+
+- **Active Bundle & Versioning:** `ACTIVE_BUNDLE` (`"v1.0.2"`) is resolved centrally from `configs/trusted_bundles.json` (`src/rankguard/config.py`). Bundles `v1.0.0`, `v1.0.1`, and `v1.0.2` share identical `9/9` trained/calibrated/policy/schema/lab files; `v0.9.0` carries `C=0.5` weights marked `bundle_role="drill_only"` (`allow_drill_only=True` required).
+- **Security & Trust Boundaries (`docs/THREAT_MODEL.md`):** `BundleManager.load` performs single-read `BytesIO` SHA-256 verification before `joblib.load` (`P1-3`) and exposes read-only `reference_stats` (`P2-2`); `reports/monitoring_reference_stats.json` is SHA-256 pinned (`1f074b0c…`); webhook alerts enforce `https://` (`P2-1`); `/bundles/activate` verifies Bearer auth ahead of failure-only IP rate limiting (`P0-6`); `load_final_test()` enforces `final_test_authorization.json` + dual consumed lock receipts (`P1-5`).
+- **Diagnostics, Packaging & Chaos:** `requirements-serve.txt` isolates fast serving without `typer`/`pyarrow` (`rankguard[train]` `ImportError` diagnostics on missing extras, `P2-3`); `chaos.py` runs **`22`** drills (`D01–D22`, `P2-6`); `EXPERIMENT_CSV_COLUMNS` adds `"provenance"` (`P1-11`); `docs/decision_log.md` records accepted `ADR-001–ADR-020`.

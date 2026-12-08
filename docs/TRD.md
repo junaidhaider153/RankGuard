@@ -233,3 +233,13 @@ Computed once by `release.py` from `final_metrics.json`, using the moving-block 
 7. `tests/unit/test_feature_pipeline.py` — fold-1 all-NaN `pdays_clean` fits for LogReg *and* HGB pipelines, sentinel decomposition, cross-field warnings, unseen-category warnings, batch-vs-single-row transform parity, age above training maximum.
 8. `tests/unit/test_signal_gate_and_release.py` — null distribution reproducibility (seeded), verdict logic, tie rule, release gates on hand-built metric dictionaries, refusal to run before freeze, gate-hash mismatch rejection.
 9. `tests/integration/test_final_test_lock.py` — `load_final_test()` raises before freeze; sealed file never read by development loaders; `@pytest.mark.final_test` tests are skipped by default.
+
+---
+
+## Implementation Reconciliation Addendum (`v1.0.2` / Post-Sweep `P0–P2`)
+
+> Preserves historical `v1.3` technical contracts verbatim; authoritative executable values live in `configs/*.yaml` (`AGENTS.md` §0):
+
+- **§4.1 Experiment Log Schema (`21` columns):** `EXPERIMENT_CSV_COLUMNS` in `src/rankguard/features.py` appends `"provenance"` (`"retroactive"` for the `55` pre-git `086f699` rows, `"live_git"` for newly executed runs) to the original `20` columns listed above.
+- **§4.3 / §4.4 MBB & Release Gates (`ADR-019`, `ADR-020`):** Moving-block bootstrap uses **`2,000`** resamples (`block_length = 200`). Active candidate `v1.0.2` gates `GO` on `ap_ci_lower > random_ap` AND `chunked_lift_at_20pct_ci_lower > 1.0` (`1,000`-row batches) AND `chunked_value_uplift_over_random > 0.0` AND `brier_skill_score > 0.0` AND `hard_failures == 0` / contract & slice audits passed (`LIMITED PILOT` if ranking & ops gates pass while value uplift or `BSS` fails; else `NO-GO`). Relative-Brier `<= 0.25` from `v1.0.0` is superseded.
+- **§6 CLI & Test Suite Layout:** `rankguard chaos-run` executes **`22`** drills (`D01–D22`). Planned test item #8 is implemented across [tests/unit/test_signal_gate.py](file:///d:/RankGuard/tests/unit/test_signal_gate.py) and [tests/unit/test_release_and_reporting.py](file:///d:/RankGuard/tests/unit/test_release_and_reporting.py), alongside `test_monitoring_and_storage.py`, `test_api_bounds.py`, `test_api_concurrency.py`, and `test_model_parity.py`. Missing `typer`/`pyarrow` raise explicit `rankguard[train]` `ImportError` diagnostics while keeping `requirements-serve.txt` lean.

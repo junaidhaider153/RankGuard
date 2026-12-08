@@ -182,3 +182,14 @@ Assignment constants (20% capacity, 100/5 economics, 30 s handling) are invented
 | Engineering & tests (10) | SVC-001..010, NFR-004/006 | CLI/API, pytest, benchmark table | 6 |
 | Incidents & monitoring (10) | OPS-001..008 | incident log, monitoring report, rollback drill | 6–7 |
 | Interpretation & handover (10) | GOV-003..005 | model card, report, decision log, live defense | 7 |
+
+---
+
+## Implementation Reconciliation Addendum (`v1.0.2` / Post-Sweep `P0–P2`)
+
+> Normative `v1.3` requirement definitions and all `87` SRS ID table rows above are preserved verbatim as pre-registration evidence (`PROVENANCE.md`). Post-freeze hardening and gap-sweep reconciliations map directly to those IDs as follows:
+
+- **Bundle & Freeze State (`GOV-001`, `GOV-002`, `GOV-004`):** Active candidate freeze is **`v1.0.2`** (`ADR-020`; `2,000`-resample MBB and chunked `G-1..G-4` gates over unchanged `9/9` `v1.0.0` binaries); `v0.9.0` is classified `drill_only` (`D-7`). Sealed `[32950, 41188)` access requires committed `final_test_authorization.json` plus dual single-touch lock receipts (`P1-5`). Provenance rests on the external `v1.3` planning kit (`a320a3f4…ab22`) and unchanged `ADR-009`/`ADR-010`, as Phases 1–6 / Stage 7A predated `.git` init at `086f699`.
+- **Chaos & Hardening (`OPS-001`, `OPS-008`):** Chaos suite (`src/rankguard/chaos.py`) grew from `16` (`D01–D16`) to **`22`** seeded drills (`D01–D22`), adding `D17–D22` (`rate_limit_starvation`, `fail_open_release_inputs`, `toctou_bundle_swap`, `lock_file_deletion`, `wrong_default_bundle`, `install_no_git`), backed by SHA-256-verified `reports/chaos_scorecard.json`.
+- **Security, Telemetry & Packaging (`OPS-005`, `SVC-011`, `NFR-001`, `NFR-003`, `NFR-006`):** Single-read `BytesIO` artifact hashing precedes `joblib.load`; `reports/monitoring_reference_stats.json` is SHA-256 pinned in `configs/trusted_bundles.json` (`P2-2`); `BundleManager.reference_stats` is read-only; alert webhooks reject non-`https://` schemes (`P2-1`); `POST /bundles/activate` authenticates prior to per-IP failure rate limiting (`P0-6`); `requirements-serve.txt` (`317.37 MB` measured) excludes `typer`/`pyarrow`, which emit explicit `rankguard[train]` `ImportError` diagnostics when absent (`P2-3`).
+- **Traceability & Deferred Scope (`NFR-007`, `EXP-001`):** Automated `@pytest.mark.req` + waiver coverage (`87/87`) is maintained in `docs/traceability_matrix.md`; `EXP-001` and optional Phase 8 (`deploy/vercel/`) remain deferred without altering `v1.0.0`–`v1.0.2`.
