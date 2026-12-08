@@ -1006,3 +1006,88 @@ def test_p14_d6_conditional_outcome_templates() -> None:
         assert "approved for controlled rollout under active drift monitoring." in text
         assert "time-boxed pilot with recalibration monitoring." in text
         assert "blocking unverified deployment." in text
+
+
+@pytest.mark.req("GOV-003", "POL-006")
+def test_s301_chunk_preserving_bootstrap_contains_point_estimate_under_regime_shift() -> None:
+    """S3-01: Chunk-preserving bootstrap CI bounds sequential chunked lift under regime shift."""
+    import numpy as np
+
+    from rankguard.reporting import moving_block_bootstrap_ci
+
+    rng = np.random.default_rng(7)
+    n_chunks = 6
+    chunk_size = 1000
+    n = n_chunks * chunk_size
+    rids = np.arange(n, dtype=np.int64)
+    y_true = np.zeros(n, dtype=np.int64)
+    y_score = np.zeros(n, dtype=float)
+
+    # Strong regime shift across contiguous 1,000-row chunks:
+    # early chunks have low scores/low prevalence, late chunks have high scores/high prevalence,
+    # with only modest within-chunk ranking so pooled lift >> sequential chunked lift.
+    for idx_c in range(n_chunks):
+        s, e = idx_c * chunk_size, (idx_c + 1) * chunk_size
+        base_p = 0.05 + 0.08 * idx_c
+        noise = rng.uniform(0.0, 0.04, size=chunk_size)
+        scores_c = np.clip(base_p + noise, 0.06, 0.95)
+        probs_c = np.clip(base_p + 0.25 * (noise - 0.02), 0.01, 0.95)
+        y_score[s:e] = scores_c
+        y_true[s:e] = (rng.uniform(0.0, 1.0, size=chunk_size) < probs_c).astype(np.int64)
+
+    # Compute exact sequential 1,000-row chunked lift point estimate
+    c_k = 0
+    c_tp = 0
+    for idx_c in range(n_chunks):
+        s, e = idx_c * chunk_size, (idx_c + 1) * chunk_size
+        order = np.lexsort((rids[s:e], -y_score[s:e]))
+        sel = order[:200]
+        c_k += int(sel.size)
+        c_tp += int(y_true[s:e][sel].sum())
+    seq_point_lift = float((c_tp / c_k) / float(y_true.mean()))
+
+    fixed = moving_block_bootstrap_ci(
+        rids,
+        y_true,
+        y_score,
+        block_length=200,
+        n_resamples=300,
+        batch_size=chunk_size,
+        seed=2026,
+        chunk_mode="chunk_preserving",
+    )
+    assert fixed["chunk_mode"] == "chunk_preserving"
+    ci_lo = float(fixed["chunked_lift_at_20pct"]["ci_lower"])
+    ci_hi = float(fixed["chunked_lift_at_20pct"]["ci_upper"])
+    assert ci_lo <= seq_point_lift <= ci_hi, (
+        f"chunk_preserving CI [{ci_lo}, {ci_hi}] failed to contain point lift {seq_point_lift}"
+    )
+
+    legacy = moving_block_bootstrap_ci(
+        rids,
+        y_true,
+        y_score,
+        block_length=200,
+        n_resamples=300,
+        batch_size=chunk_size,
+        seed=2026,
+        chunk_mode="legacy_resampled_chunks",
+    )
+    assert legacy["chunk_mode"] == "legacy_resampled_chunks"
+    assert float(legacy["chunked_lift_at_20pct"]["mean"]) > float(
+        fixed["chunked_lift_at_20pct"]["mean"]
+    )
+
+    root = get_repo_root()
+    assert "## ADR-022:" in (root / "docs" / "decision_log.md").read_text(encoding="utf-8")
+    for rel_doc in (
+        "CHANGELOG.md",
+        "docs/decision_log.md",
+        "docs/MODEL_CARD.md",
+        "reports/FINAL_REPORT.md",
+    ):
+        for line in (root / rel_doc).read_text(encoding="utf-8").splitlines():
+            if "1.43493" in line:
+                assert "ADR-022" in line or "mis-specified" in line, (
+                    f"Missing ADR-022 caveat in {rel_doc}: {line}"
+                )

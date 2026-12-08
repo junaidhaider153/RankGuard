@@ -149,7 +149,7 @@ Under teaching unit economics (`positive_value = 100`, `call_cost = 5`, `p_break
 | **Operational & Parity Audits** | `hard_failures = 0`, `parity = 0.0`, `22/22` chaos pass | `0` hard failures | **PASS** |
 | **Feature Contract & Slice Collapse** | `forbidden_hits = []`, `collapsed_slices = []` (`11` slices) | Strict contract & `>= 0.5x` lift | **PASS** |
 | **Signal / AP (`G-2`)** | **`AP = 0.437344`** (`95%` MBB CI: `[0.375468, 0.492154]`) | Random AP `0.308327` | **PASS** |
-| **Chunked Lift @ 20% (`1,000`-row, `G-2`)** | Point `1.305594x`, **`95%` MBB CI `[1.43493, 1.666486]`** (`TP=663`) | Lower CI `> 1.0` | **PASS** |
+| **Chunked Lift @ 20% (`1,000`-row, `G-2`)** | Point `1.305594x`, **`95%` MBB CI `[1.43493, 1.666486]`** *(bootstrap statistic mis-specified; see `ADR-022`)* (`TP=663`) | Lower CI `> 1.0` | **PASS** *(pre-registered)* |
 | **Chunked Value Uplift (`1,000`-row, `G-1`)** | **`+15,518.50`** (`58,065.0` vs `42,546.50` random) | `> 0.0` | **PASS** |
 | **Pooled Policy @ 20% (`K = 1,647`)** | `TP = 812`, `Precision = 49.30%`, `Lift = 1.599008x` | Offline value `72,965.0` (`+30,418.50`) | Diagnostic |
 | **Brier Skill Score (`G-3`)** | **`BSS = -0.12159`** (`95%` CI `[-0.200556, -0.063413]`; `Brier = 0.239192`) | Ref Brier `0.213262` (`BSS > 0.0`) | **FAIL** |
@@ -162,6 +162,9 @@ Per pre-committed Decision `D-6` (`reports/release_decision.json`, `2026-12-08T1
 > RankGuard evaluated the frozen `v1.0.2` model on the single-touch sealed holdout and issued a `LIMITED PILOT` decision. While ranking lift exceeded random with zero hard failures, value uplift or calibration stability did not clear full-release thresholds; deployment is restricted to a time-boxed pilot with recalibration monitoring.
 
 *(Note: No post-hoc weight, threshold, or gate changes were performed; addressing `BSS = -0.12159` and `poutcome="success"` under-weighting is scoped for a clean `v2.0.0` pipeline on a new holdout.)*
+
+### Post-Hoc Statistical Audit Note (`ADR-022`, `S3-01`)
+In the frozen `v1.0.2` evaluation, `moving_block_bootstrap_ci` concatenated random `200`-row blocks before slicing `1,000`-row chunks, mixing temporal regimes so the published bootstrap CI **`[1.43493, 1.666486]`** *(bootstrap statistic mis-specified; see `ADR-022`)* centered near pooled lift (`1.550311` vs `1.599008`) instead of the sequential chunked point estimate (`1.305594`). Across the `8` full stored `1,000`-row batches (`mean = 1.278307`, `min = 0.756303`, tail `238`-row chunk `1.298418`), a descriptive `95%` t-interval (`df = 7`) is **`[1.075239, 1.481374]`**—still above `1.0`, though with narrower margin and one batch below `1.0`. The issued **`LIMITED PILOT`** decision and frozen result files remain unchanged; forward-looking code adds `chunk_mode="chunk_preserving"` while retaining `legacy_resampled_chunks` for reproducibility.
 
 ### Pre-Committed Decision D-6 (Conditional Outcome Templates)
 Recorded verbatim **prior to opening `[32950, 41188)`** (`LIMITED PILOT` branch triggered above):

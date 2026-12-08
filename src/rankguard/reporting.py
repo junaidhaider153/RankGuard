@@ -187,8 +187,14 @@ def moving_block_bootstrap_ci(
     cost_per_selected_call: float = 5.0,
     batch_size: int = 1000,
     seed: int = 2026,
+    chunk_mode: Literal["chunk_preserving", "legacy_resampled_chunks"] = "chunk_preserving",
 ) -> dict[str, Any]:
     """Descriptive moving-block bootstrap CIs over ordered contiguous records."""
+    if chunk_mode not in ("chunk_preserving", "legacy_resampled_chunks"):
+        raise ValueError(
+            f"Unsupported chunk_mode={chunk_mode!r}; "
+            "expected 'chunk_preserving' or 'legacy_resampled_chunks'."
+        )
     rids = np.asarray(record_ids, dtype=np.int64)
     yt = np.asarray(y_true, dtype=np.int64)
     ys = np.asarray(y_score, dtype=float)
@@ -215,6 +221,22 @@ def moving_block_bootstrap_ci(
     offsets = np.arange(eff_block, dtype=np.int64)
     chunk_slices = [(s, min(s + eff_batch, n)) for s in range(0, n, eff_batch)]
     chunk_caps = [int(math.floor(capacity_fraction * (e - s))) for s, e in chunk_slices]
+
+    # S3-01: Pre-compute sequential within-chunk selections on original chronological order
+    # so block resampling preserves deployed 1,000-row batch boundaries instead of mixing regimes.
+    orig_chunk_sel = np.zeros(n, dtype=bool)
+    if chunk_mode == "chunk_preserving":
+        orig_ev_pos = (value_per_positive * ys - cost_per_selected_call) > 0.0
+        for (cs, ce), c_cap in zip(chunk_slices, chunk_caps, strict=True):
+            if c_cap <= 0:
+                continue
+            ys_c = ys[cs:ce]
+            rids_c = rids[cs:ce]
+            ev_c = orig_ev_pos[cs:ce]
+            c_order = np.lexsort((rids_c, -ys_c))
+            c_sel = c_order[ev_c[c_order]][:c_cap]
+            if c_sel.size > 0:
+                orig_chunk_sel[cs + c_sel] = True
 
     for _ in range(n_resamples):
         starts = rng.integers(0, max_start + 1, size=n_blocks, dtype=np.int64)
@@ -243,20 +265,25 @@ def moving_block_bootstrap_ci(
             lift_draws.append(float((tp / k) / prev_b))
         val_draws.append(offline_val)
 
-        # G-2 / G-1: 1,000-row chunked top-20% selection inside resample
-        c_k = 0
-        c_tp = 0
-        for (cs, ce), c_cap in zip(chunk_slices, chunk_caps, strict=True):
-            if c_cap <= 0:
-                continue
-            ys_c = ys_b[cs:ce]
-            ev_c = ev_pos[cs:ce]
-            ids_c = synth_ids[: ce - cs]
-            c_order = np.lexsort((ids_c, -ys_c))
-            c_sel = c_order[ev_c[c_order]][:c_cap]
-            c_k += int(c_sel.size)
-            if c_sel.size > 0:
-                c_tp += int(yt_b[cs:ce][c_sel].sum())
+        # G-2 / G-1: 1,000-row chunked top-20% selection
+        if chunk_mode == "chunk_preserving":
+            sel_b = orig_chunk_sel[idx]
+            c_k = int(sel_b.sum())
+            c_tp = int(yt_b[sel_b].sum()) if c_k > 0 else 0
+        else:
+            c_k = 0
+            c_tp = 0
+            for (cs, ce), c_cap in zip(chunk_slices, chunk_caps, strict=True):
+                if c_cap <= 0:
+                    continue
+                ys_c = ys_b[cs:ce]
+                ev_c = ev_pos[cs:ce]
+                ids_c = synth_ids[: ce - cs]
+                c_order = np.lexsort((ids_c, -ys_c))
+                c_sel = c_order[ev_c[c_order]][:c_cap]
+                c_k += int(c_sel.size)
+                if c_sel.size > 0:
+                    c_tp += int(yt_b[cs:ce][c_sel].sum())
         c_val = float(value_per_positive * c_tp - cost_per_selected_call * c_k)
         c_rand_val = float((prev_b * value_per_positive - cost_per_selected_call) * c_k)
         if c_k > 0 and p_tot > 0:
@@ -286,6 +313,7 @@ def moving_block_bootstrap_ci(
 
     return {
         "method": "moving_block_bootstrap",
+        "chunk_mode": chunk_mode,
         "block_length": int(block_length),
         "effective_block_length": eff_block,
         "batch_size": eff_batch,
