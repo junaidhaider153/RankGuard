@@ -1,7 +1,7 @@
 # RankGuard Model Card — Campaign Intelligence (`v1.0.2`)
 
 > **Governance Standard:** SRS `GOV-005` | **Candidate Bundle:** `v1.0.2` (measurement-only re-freeze of `v1.0.0`/`v1.0.1`, `ADR-020`) | **Baseline Tag:** `pre-final-test` (`086f699`)  
-> **Sealed Final Test Status:** **`[PENDING FINAL-TEST SIGN-OFF]`** — Rows `[32950, 41188)` have **not** been opened, scored, or summarized. Metrics below are strictly from development blocks `[0, 32950)`.
+> **Sealed Final Test Status:** **`EVALUATED ONCE — LIMITED PILOT`** (`single-touch` consumed `2026-12-08T19:41:55Z`; see `reports/final_metrics.json`, `reports/release_decision.json`, and `ADR-021`). Model artifacts remain frozen and unmodified.
 
 ---
 
@@ -38,7 +38,7 @@
   - `train [0, 24712)`: `24,712` rows, `1,188` positives (**`4.81%`** prevalence), only `130` rows (`0.526%`) with `previous > 0`.
   - `calibration [24712, 28831)`: `4,119` rows, `418` positives (**`10.15%`** prevalence), `21.17%` (`872`) with `previous > 0`.
   - `policy_validation [28831, 32950)`: `4,119` rows, `494` positives (**`11.99%`** prevalence), `30.91%` (`1,273`) with `previous > 0`.
-  - `final_test [32950, 41188)`: **`[PENDING FINAL-TEST SIGN-OFF]`** (sealed external holdout; untouched).
+  - `final_test [32950, 41188)`: `8,238` rows, `2,540` positives (**`30.83%`** prevalence), `40.67%` (`3,350`) with `previous > 0` (`1,205` with `poutcome="success"`), evaluated **once** under signed lock (`LIMITED PILOT`).
 - **Severe Non-Stationarity:** Adversarial AUC separating `train` vs later blocks reaches `0.9998` / `0.9972` with regime features (`month`, `day_of_week`, `contact`) and `0.68-0.76` on Set `A_no_regime`.
 
 ---
@@ -64,9 +64,9 @@
 | **Lab A Workload (`policy_validation`, selection block)** | MAE `185.7315 s` (`176.5703 s` raw), **`Total Bias = -2.42%` *(selected on policy validation, not validated)*** (`20,230.58` vs `20,681.22` actual min) | Unadjusted `ridge_log1p` bias: `-33.78%`; `final_test` is the sole validation (`S-18`) |
 | **Pre-Flight Audits (`rehearsal`)** | `hard_failures = 0`, `parity_ok = True`, `feature_contract = True`, `slice_collapse = True` | Moving-block bootstrap (`block=200`, **`2,000` resamples**) |
 
-### 4.3 Sealed Final Test (`final_test [32950, 41188)`)
-- **`reports/final_metrics.json`:** `[PENDING FINAL-TEST SIGN-OFF]`
-- **`reports/release_decision.json`:** `[PENDING FINAL-TEST SIGN-OFF]`
+### 4.3 Sealed Final Test (`final_test [32950, 41188)`, `N = 8,238`, `P = 2,540`)
+- **`reports/final_metrics.json`:** `AP = 0.437344` (`95%` MBB CI `[0.375468, 0.492154]` vs `0.308327` random AP), `ROC-AUC = 0.587042`, `pooled_lift@20% = 1.599008x` (`TP = 812`, `offline_value = 72,965.0`, `+30,418.50` uplift), `chunked_lift@20% = 1.305594x` (`95%` MBB CI `[1.43493, 1.666486]`, `chunked_value_uplift = +15,518.50`), **`Brier = 0.239192`** vs `0.213262` ref (**`BSS = -0.12159` FAIL**, `mean_pred = 0.1333` vs `0.3083`, `intercept = 0.18575`, `slope = 0.500578`), `hard_failures = 0`, `collapsed_slices = []` (`11` checked slices), `poutcome=="success"` miss rate `34.19%` pooled / `44.73%` chunked, and Lab A out-of-sample `MAE = 665.1115 s` (`+180.7318%` total workload bias).
+- **`reports/release_decision.json`:** Issued **`LIMITED PILOT`** (`2026-12-08T19:42:08.795500+00:00`).
 
 ---
 
@@ -88,14 +88,20 @@
 
 ---
 
-## 7. Pre-Committed Decision D-6 (Conditional Outcome Templates)
+## 7. Issued Decision (`LIMITED PILOT`) & Pre-Committed Decision D-6 (Conditional Outcome Templates)
 
-Recorded verbatim **prior to opening `[32950, 41188)`** (replacing `D-4` so no single outcome is pre-judged before single-touch evaluation):
+> **Final Decision Issued (`2026-12-08T19:42:08.795500+00:00`, `ADR-021`):**  
+> RankGuard evaluated the frozen `v1.0.2` model on the single-touch sealed holdout and issued a `LIMITED PILOT` decision. While ranking lift exceeded random with zero hard failures, value uplift or calibration stability did not clear full-release thresholds; deployment is restricted to a time-boxed pilot with recalibration monitoring.
+
+*(Ranking lift and value uplift passed `G-1`/`G-2` with zero hard/contract/slice failures, while calibration skill `BSS = -0.12159` failed `G-3`, triggering the pre-committed **`LIMITED PILOT`** branch below with zero post-hoc model or threshold modifications.)*
+
+### Pre-Committed Decision D-6 (Conditional Outcome Templates)
+Recorded verbatim **prior to opening `[32950, 41188)`** (`LIMITED PILOT` branch triggered above):
 
 - **If `GO`:**
   > RankGuard evaluated the frozen `v1.0.2` model against pre-registered release gates on the single-touch sealed holdout and issued a `GO` decision. The model cleared chunked lift, value uplift over random, Brier skill score, and zero hard operational/parity/contract failures, and is approved for controlled rollout under active drift monitoring.
 
-- **If `LIMITED PILOT`:**
+- **If `LIMITED PILOT`:** *(ISSUED)*
   > RankGuard evaluated the frozen `v1.0.2` model on the single-touch sealed holdout and issued a `LIMITED PILOT` decision. While ranking lift exceeded random with zero hard failures, value uplift or calibration stability did not clear full-release thresholds; deployment is restricted to a time-boxed pilot with recalibration monitoring.
 
 - **If `NO-GO`:**

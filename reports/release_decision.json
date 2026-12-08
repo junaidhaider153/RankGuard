@@ -1,0 +1,157 @@
+{
+  "decision": "LIMITED PILOT",
+  "rationale": "AP and lift@20% lower CIs clear random baseline / 1.0 with zero hard/contract/slice failures, but value uplift or calibration skill failed; requires shadow scoring, recalibration, and randomized pilot.",
+  "communication_statement": "RankGuard evaluated the frozen v1.0.2 model on the single-touch sealed holdout and issued a LIMITED PILOT decision. While ranking lift exceeded random with zero hard failures, value uplift or calibration stability did not clear full-release thresholds; deployment is restricted to a time-boxed pilot with recalibration monitoring.",
+  "decided_utc": "2026-12-08T19:42:08.795500+00:00",
+  "freeze_manifest_sha256": "afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58",
+  "release_gates_sha256": "2a6712f855adcf21f7d640f16b0891457ec84502f5e2a2e4db6474cc7620ea33",
+  "gate_checks": {
+    "zero_hard_failures": {
+      "passed": true,
+      "observed": 0,
+      "threshold": 0
+    },
+    "feature_contract_valid": {
+      "passed": true,
+      "forbidden_hits": [],
+      "schema_matches_freeze": true
+    },
+    "no_severe_slice_collapse": {
+      "passed": true,
+      "inconclusive": false,
+      "collapsed_slices": [],
+      "checked_slices": [
+        "age_lt_30",
+        "age_30_to_50",
+        "age_gt_50",
+        "marital_married",
+        "marital_single",
+        "marital_divorced",
+        "previous_eq_0",
+        "previous_gt_0",
+        "poutcome_success",
+        "education_unknown",
+        "default_unknown"
+      ]
+    },
+    "ap_ci_lower_gt_random_ap": {
+      "passed": true,
+      "observed": 0.375468,
+      "random_baseline_ap": 0.308327
+    },
+    "chunked_lift_at_20pct_ci_lower_gt_1": {
+      "passed": true,
+      "observed": 1.43493,
+      "point_estimate": 1.305594,
+      "threshold": 1.0
+    },
+    "chunked_value_uplift_over_random_gt_0": {
+      "passed": true,
+      "observed": 15518.5,
+      "random_baseline_value": 42546.5,
+      "threshold": 0.0
+    },
+    "brier_skill_score_gt_0": {
+      "passed": false,
+      "observed": -0.12159,
+      "brier_reference_prevalence_only": 0.213262,
+      "calibration_intercept": 0.18575,
+      "calibration_slope": 0.500578,
+      "threshold": 0.0
+    }
+  },
+  "dev_vs_test_diagnosis": {
+    "prevalence_policy_val": 0.119932,
+    "prevalence_final_test": 0.308327,
+    "prevalence_delta_pp": 18.84,
+    "mean_pred_prob_final_test": 0.133313,
+    "ap_policy_val": 0.180146,
+    "ap_final_test": 0.437344,
+    "lift_20pct_policy_val": 1.631139,
+    "lift_20pct_final_test": 1.599008,
+    "chunked_lift_20pct_policy_val": 1.529826,
+    "chunked_lift_20pct_final_test": 1.305594,
+    "chunked_value_uplift_over_random_final_test": 15518.5,
+    "brier_policy_val": 0.106312,
+    "brier_final_test": 0.239192,
+    "brier_skill_score_final_test": -0.12159,
+    "calibration_intercept_final_test": 0.18575,
+    "calibration_slope_final_test": 0.500578,
+    "relative_brier_deterioration": 1.249906,
+    "heuristic_comparators_final_test": {
+      "poutcome_eq_success": {
+        "matched_rows": 1205,
+        "pooled_20pct": {
+          "selected_count": 1647,
+          "true_positives": 857,
+          "precision_at_capacity": 0.52034,
+          "lift_at_capacity": 1.687622,
+          "offline_value": 77465.0,
+          "value_uplift_over_random": 34918.5
+        },
+        "chunked_1000_20pct": {
+          "selected_count": 1647,
+          "true_positives": 730,
+          "precision_at_capacity": 0.44323,
+          "lift_at_capacity": 1.437531,
+          "offline_value": 64765.0,
+          "value_uplift_over_random": 22218.5
+        }
+      },
+      "poutcome_success_gt_failure": {
+        "matched_rows": 3350,
+        "pooled_20pct": {
+          "selected_count": 1647,
+          "true_positives": 853,
+          "precision_at_capacity": 0.517911,
+          "lift_at_capacity": 1.679746,
+          "offline_value": 77065.0,
+          "value_uplift_over_random": 34518.5
+        },
+        "chunked_1000_20pct": {
+          "selected_count": 1647,
+          "true_positives": 719,
+          "precision_at_capacity": 0.436551,
+          "lift_at_capacity": 1.41587,
+          "offline_value": 63665.0,
+          "value_uplift_over_random": 21118.5
+        }
+      },
+      "previous_gt_0": {
+        "matched_rows": 3350,
+        "pooled_20pct": {
+          "selected_count": 1647,
+          "true_positives": 362,
+          "precision_at_capacity": 0.219794,
+          "lift_at_capacity": 0.712858,
+          "offline_value": 27965.0,
+          "value_uplift_over_random": -14581.5
+        },
+        "chunked_1000_20pct": {
+          "selected_count": 1647,
+          "true_positives": 550,
+          "precision_at_capacity": 0.33394,
+          "lift_at_capacity": 1.083072,
+          "offline_value": 46765.0,
+          "value_uplift_over_random": 4218.5
+        }
+      }
+    },
+    "prior_success_coverage_final_test": {
+      "total_prior_success": 1205,
+      "positive_prior_success": 831,
+      "prior_success_prevalence": 0.689627,
+      "model_pooled_selected": 793,
+      "model_pooled_missed": 412,
+      "model_pooled_miss_rate": 0.341909,
+      "model_chunked_selected": 666,
+      "model_chunked_missed": 539,
+      "model_chunked_miss_rate": 0.447303
+    },
+    "reg_mae_policy_val_sec": 185.7315,
+    "reg_mae_final_test_sec": 665.1115,
+    "reg_total_workload_bias_pct_final_test": 180.7318,
+    "signal_gate_g0_prior": "NO_DETECTABLE_SIGNAL"
+  },
+  "note": "Model artifacts were NOT tuned, refitted, or modified after final-test access."
+}

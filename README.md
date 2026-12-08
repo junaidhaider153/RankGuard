@@ -3,7 +3,7 @@
 CPU-only, policy-aware tabular-ML engine: leakage-safe temporal splits, held-out probability calibration, capacity-constrained ranking, workload regression, 22 seeded failure drills, three-layer drift monitoring, and hash-verified, rollback-able model bundles.  
 Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering Capstone, UCI Bank Marketing).
 
-> **Status:** Phases 1–7 **implemented** (`v1.0.2` candidate freeze under `ADR-020`; `22/22` chaos drills pass; `policy_validation [28831, 32950)` rehearsal pass; `87/87` SRS IDs mapped). **Sealed final test `[32950, 41188)` remains untouched `[PENDING FINAL-TEST SIGN-OFF]`**. See `PROVENANCE.md`, `docs/VERSIONING.md`, and `CHANGELOG.md`.
+> **Status:** Phases 1–7 **complete** (`v1.0.2` freeze under `ADR-020`; `22/22` chaos drills pass; `87/87` SRS IDs mapped). **Single-touch final test `[32950, 41188)` evaluated (`LIMITED PILOT`, `ADR-021`)** — see `reports/final_metrics.json`, `reports/release_decision.json`, `reports/FINAL_REPORT.md`, and `PROVENANCE.md`.
 
 ## Start here
 1. `docs/DATASET_ANALYSIS.md` — measured dataset & shift findings that govern feature/split design.
@@ -25,7 +25,7 @@ Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering
 | `docs/THREAT_MODEL.md` | Pickle/joblib deserialization trust boundary, TOCTOU defense, SHA-256 verification, API bounds |
 | `docs/VERSIONING.md` | Five version namespaces (`package 1.0.0`, bundles `v0.9.0` (`drill_only`), `v1.0.0`, `v1.0.1`, `v1.0.2`, schema, policy, docs) |
 | `docs/REPRODUCTION_LOG.md` | NFR-003 clean CPU / Colab parity reproduction procedure & evidence |
-| `reports/FINAL_REPORT.md` | 8–12 page technical handover report (`Section 7 [PENDING FINAL-TEST SIGN-OFF]`) |
+| `reports/FINAL_REPORT.md` | 8–12 page technical handover report (`Section 7 LIMITED PILOT`, `ADR-021`) |
 | `PROVENANCE.md` | Immutable `pre-final-test` Git baseline tag (`086f699`), v1.3 planning-kit anchor & `experiments.csv` reconciliation |
 | `deploy/vercel/` | Optional, **unverified** Phase 8 UI draft (deferred per `ADR-013`) |
 
@@ -68,7 +68,7 @@ The official raw file belongs at `data/raw/bank-additional-full.csv` (git-ignore
 | `README.md` | `README.md` |
 | `requirements.txt`; `config.yaml` | `requirements.txt`; `configs/bank_marketing.yaml` & `configs/policy_default.yaml` |
 | `data_manifest.json`; `split_manifest.json` | `data/manifests/data_manifest.json`; `data/manifests/split_manifest.json` |
-| `notebooks/` (numbered: acquisition/audit, modeling, regression, unsupervised, incident, monitoring, final evaluation) | `00_colab_bootstrap` · `01_acquire_and_audit` · `02_modeling_calibration_policy` · `03_regression_lab` · `04_unsupervised_lab` · `05_incident_drills` · `06_monitoring_and_rollback` · `07_frozen_final_evaluation` (`.ipynb`; `07` unexecuted pending sign-off) |
+| `notebooks/` (numbered: acquisition/audit, modeling, regression, unsupervised, incident, monitoring, final evaluation) | `00_colab_bootstrap` · `01_acquire_and_audit` · `02_modeling_calibration_policy` · `03_regression_lab` · `04_unsupervised_lab` · `05_incident_drills` · `06_monitoring_and_rollback` · `07_frozen_final_evaluation` (`.ipynb`; single-touch evaluation executed via `rankguard.reporting` / `rankguard.release` -> `LIMITED PILOT`) |
 | `src/`; `tests/` | `src/rankguard/`; `tests/{unit,integration,smoke}/` |
 | `artifacts/` | `artifacts/v1.0.2/` (active candidate), `artifacts/v1.0.1/`, `artifacts/v1.0.0/` (baseline freeze), `artifacts/v0.9.0/` (`drill_only` rollback drill); manifests committed, binaries bundled via `make handover` |
 | `reports/`; `predictions/`; `docs/` | `reports/` (`FINAL_REPORT.md`, `chaos_scorecard.md`, `rehearsal_metrics.json`, ...); `predictions/`; `docs/` (`MODEL_CARD.md`, `RUNBOOK.md`, `VERSIONING.md`, `THREAT_MODEL.md`, `decision_log.md`, ...) |

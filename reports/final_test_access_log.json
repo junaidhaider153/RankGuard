@@ -1,0 +1,24 @@
+{
+  "first_access_utc": "2026-12-08T19:41:55.189241+00:00",
+  "access_count": 1,
+  "status": "completed",
+  "events": [
+    {
+      "access_number": 1,
+      "phase": "started",
+      "timestamp_utc": "2026-12-08T19:41:55.189241+00:00",
+      "freeze_manifest_sha256": "afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58",
+      "rows_loaded": 8238,
+      "purpose": "single_frozen_final_evaluation_v1_0_2"
+    },
+    {
+      "access_number": 1,
+      "phase": "completed",
+      "timestamp_utc": "2026-12-08T19:42:08.774689+00:00",
+      "freeze_manifest_sha256": "afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58",
+      "rows_loaded": 8238,
+      "purpose": "single_frozen_final_evaluation_v1_0_2"
+    }
+  ],
+  "completed_utc": "2026-12-08T19:42:08.774689+00:00"
+}

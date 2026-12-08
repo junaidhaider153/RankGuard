@@ -4,7 +4,7 @@
 **Dataset:** UCI Bank Marketing (`bank-additional/bank-additional-full.csv`, Moro, Rita & Cortez, 2014, DOI `10.24432/C5K306`, CC BY 4.0)  
 **Active Frozen Candidate:** `v1.0.2` (measurement-only re-freeze of `v1.0.0`/`v1.0.1`, `ADR-020`)  
 **Git Provenance Baseline:** Tag `pre-final-test` (`086f699`) | Freeze SHA-256 (`v1.0.2`): `afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58`  
-**Sealed Final Test Status:** **`[PENDING FINAL-TEST SIGN-OFF]`** — `final_test [32950, 41188)` has **not** been opened, scored, or inspected.
+**Sealed Final Test Status:** **`EVALUATED ONCE — LIMITED PILOT`** (`single-touch` consumed `2026-12-08T19:41:55Z`; see `reports/final_metrics.json`, `reports/release_decision.json`, and `ADR-021`).
 
 ---
 
@@ -15,7 +15,7 @@ RankGuard is a CPU-only, policy-aware tabular decision system anchored by pre-re
 - `train [0, 24712)` (`4.81%` prevalence) for preprocessing fit, forward-fold model selection, Lab A workload fitting, and Lab B anomaly thresholding;
 - `calibration [24712, 28831)` (`10.15%` prevalence) exclusively for sigmoid probability calibration (`FrozenEstimator` + `CalibratedClassifierCV`);
 - `policy_validation [28831, 32950)` (`11.99%` prevalence) for EV/capacity policy evaluation, `v1.0.2` pre-flight rehearsal, and monitoring replay; and
-- `final_test [32950, 41188)` externally sealed under cryptographic & filesystem access locks (**`[PENDING FINAL-TEST SIGN-OFF]`**).
+- `final_test [32950, 41188)` (`30.83%` prevalence; **`LIMITED PILOT`** under single-touch evaluation, Section 7 & `ADR-021`).
 
 Across three chronological forward folds inside `train`, all Set `A_no_regime` learners fall inside the random-score null band (`null_mean = 0.059657`, `null_sd = 0.002324`, `null_p95 = 0.063681`), causing **Signal Gate G0** to issue **`NO_DETECTABLE_SIGNAL`**. Under `ADR-010`, bounded tuning (`72 / 72` fits) selects the simplest deterministic tied model: **`LogisticRegression(C=0.1, class_weight=None)`** (`mean_ap = 0.061392`, zero seed variance). After held-out sigmoid calibration (`calibration` block) corrects the `4.81% -> 10.15%` prior shift, `v1.0.2` achieves `AP = 0.180146` (`95%` MBB CI `[0.133117, 0.239373]` vs `0.119932` random baseline), `Brier = 0.106312` (`BSS = -0.007232` vs `0.105548` prevalence reference), pooled `Lift@20% = 1.6311x` (`95%` CI `[1.3935, 1.8782]`), and **`1,000`-row chunked `Lift@20% = 1.5298x`** (`95%` CI `[1.3637, 1.8618]`, `value_uplift = +5,229.59` over `5,755.41` random) on `policy_validation`. All `22/22` chaos engineering drills (`D01–D22`) pass and service parity holds cleanly.
 
@@ -40,7 +40,7 @@ Telemarketing capacity is finite. At `20%` call capacity (`K = floor(0.20 * N)`)
 | `train` | `[0, 24712)` | `24,712` | `1,188` | `4.81%` | Feature fit, CV, Lab A/B fit |
 | `calibration` | `[24712, 28831)` | `4,119` | `418` | `10.15%` | Frozen sigmoid calibrator fit (unused by Lab A) |
 | `policy_validation` | `[28831, 32950)` | `4,119` | `494` | `11.99%` | Policy/EV check, error audit, rehearsal, replay |
-| `final_test` | `[32950, 41188)` | `8,238` | `[REDACTED]` | `[REDACTED]` | **`[PENDING FINAL-TEST SIGN-OFF]`** |
+| `final_test` | `[32950, 41188)` | `8,238` | `2,540` | `30.83%` | Single-touch sealed holdout (**`LIMITED PILOT`**, `ADR-021`) |
 | Fold 1 | `[0, 10000)` -> `[10000, 14904)` | `10,000 -> 4,904` | — | `5.44%` val | Forward CV 1 (`pdays_clean` 100% NaN in train) |
 | Fold 2 | `[0, 14904)` -> `[14904, 19808)` | `14,904 -> 4,904` | — | `6.06%` val | Forward CV 2 |
 | Fold 3 | `[0, 19808)` -> `[19808, 24712)` | `19,808 -> 4,904` | — | `5.91%` val | Forward CV 3 |
@@ -135,26 +135,41 @@ Under teaching unit economics (`positive_value = 100`, `call_cost = 5`, `p_break
 
 ## 7. Sealed Final Test Evaluation & Release Decision (`v1.0.2`)
 
-> **HOLD GATE — `[PENDING FINAL-TEST SIGN-OFF]`**  
-> Per `AGENTS.md` §1.1, `ADR-020`, and Gap Sweep v2 §7, **`notebooks/07_frozen_final_evaluation.ipynb` remains unexecuted**, and `[32950, 41188)` has **not** been accessed. This section will be populated strictly once after `P1` items complete and the human lead authorizes the single frozen run:
+> **SINGLE-TOUCH FINAL EVALUATION COMPLETE — ISSUED `LIMITED PILOT` (`ADR-021`)**  
+> Explicitly authorized by human lead (`Junaid (Human Lead)`) via `artifacts/v1.0.2/final_test_authorization.json` (`freeze_manifest_sha256 = afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58`). Single-touch evaluation ran once on `final_test [32950, 41188)` (`8,238` rows, `2,540` positives, `30.8327%` prevalence; `first_access_utc = 2026-12-08T19:41:55.189241+00:00`, `access_count = 1`) via `evaluate_frozen_split(..., split="final_test", allow_final_test=True)` + `compute_release_decision(...)`, leaving all frozen `v1.0.2` artifacts completely unmodified.
 >
-> - **`reports/final_metrics.json`:** `[PENDING FINAL-TEST SIGN-OFF]`
-> - **`reports/release_decision.json`:** `[PENDING FINAL-TEST SIGN-OFF]`
-> - **`docs/decision_log.md` `ADR-021`:** `[PENDING FINAL-TEST SIGN-OFF]`
+> - **`reports/final_metrics.json`:** Recorded (`AP = 0.437344`, `95%` MBB CI `[0.375468, 0.492154]`, `BSS = -0.12159`, `chunked_lift = 1.305594x`, `chunked_value_uplift = +15,518.50`).
+> - **`reports/release_decision.json`:** Issued **`LIMITED PILOT`** (`2026-12-08T19:42:08.795500+00:00`).
+> - **`docs/decision_log.md` `ADR-021`:** Accepted and recorded verbatim.
 
-### Pre-Committed `v1.0.2` Release Gates (`release_gates_sha256 = 2a6712f855adcf21f7d640f16b0891457ec84502f5e2a2e4db6474cc7620ea33`)
-Evaluated identically via `evaluate_frozen_split(split="final_test", ...)` and `compute_release_decision(...)` (verified in `Policy Validation Rehearsal` on `policy_validation` with `hard_failures=0`, `feature_contract_passed=True`, `slice_collapse_passed=True`, `2,000` moving-block bootstrap resamples, and D-5 gates `G-1..G-4`):
-- **`GO`:** `ap_ci_lower > random_ap` AND `chunked_lift@20%_ci_lower > 1.0` AND `chunked_value_uplift_over_random > 0.0` AND `brier_skill_score > 0.0` AND zero hard/contract/slice failures.
-- **`LIMITED PILOT`:** `ap_ci_lower > random_ap` AND `chunked_lift@20%_ci_lower > 1.0` AND zero hard/contract/slice failures, when `chunked_value_uplift_over_random <= 0.0` or `brier_skill_score <= 0.0`.
-- **`NO-GO`:** Triggered automatically by any hard operational/parity failure, feature-contract breach, severe slice collapse (`!weak_evidence`, `selected >= 20`, `within_lift < 0.5`), or failing ranking/signal gate (`ap_ci_lower <= random_ap` or `chunked_lift@20%_ci_lower <= 1.0`).
+### Observed Sealed Holdout Metrics & Gate Summary (`final_test`, `N = 8,238`, `P = 2,540`)
+
+| Gate / Diagnostic | Observed on `final_test` | Threshold / Baseline | Status |
+| :--- | :---: | :---: | :---: |
+| **Operational & Parity Audits** | `hard_failures = 0`, `parity = 0.0`, `22/22` chaos pass | `0` hard failures | **PASS** |
+| **Feature Contract & Slice Collapse** | `forbidden_hits = []`, `collapsed_slices = []` (`11` slices) | Strict contract & `>= 0.5x` lift | **PASS** |
+| **Signal / AP (`G-2`)** | **`AP = 0.437344`** (`95%` MBB CI: `[0.375468, 0.492154]`) | Random AP `0.308327` | **PASS** |
+| **Chunked Lift @ 20% (`1,000`-row, `G-2`)** | Point `1.305594x`, **`95%` MBB CI `[1.43493, 1.666486]`** (`TP=663`) | Lower CI `> 1.0` | **PASS** |
+| **Chunked Value Uplift (`1,000`-row, `G-1`)** | **`+15,518.50`** (`58,065.0` vs `42,546.50` random) | `> 0.0` | **PASS** |
+| **Pooled Policy @ 20% (`K = 1,647`)** | `TP = 812`, `Precision = 49.30%`, `Lift = 1.599008x` | Offline value `72,965.0` (`+30,418.50`) | Diagnostic |
+| **Brier Skill Score (`G-3`)** | **`BSS = -0.12159`** (`95%` CI `[-0.200556, -0.063413]`; `Brier = 0.239192`) | Ref Brier `0.213262` (`BSS > 0.0`) | **FAIL** |
+| **Calibration Intercept / Slope** | `intercept = 0.18575`, `slope = 0.500578` (`mean_pred = 0.1333` vs `0.3083`) | `+18.84 pp` prior shift vs `pol_val` | Diagnostic |
+| **Heuristic Comparators (`G-4`)** | `poutcome==success`: `1.6876x` pooled / `1.4375x` chunked (`+34,918.5` / `+22,218.5`) | `v1.0.2` misses `34.19%` pooled / `44.73%` chunked prior-success | Diagnostic |
+| **Lab A Workload Out-of-Sample (`S-18`)** | `MAE = 665.1115 s`, `MedAE = 129.3399 s`, **`Bias = +180.7318%`** | Actual `40,861.22` vs `107,266.07` min pred | Confirms `S-18` caveat |
+
+### Issued Decision (`LIMITED PILOT` — Match to Pre-Committed `D-6`)
+Per pre-committed Decision `D-6` (`reports/release_decision.json`, `2026-12-08T19:42:08.795500+00:00`, `ADR-021`):
+> RankGuard evaluated the frozen `v1.0.2` model on the single-touch sealed holdout and issued a `LIMITED PILOT` decision. While ranking lift exceeded random with zero hard failures, value uplift or calibration stability did not clear full-release thresholds; deployment is restricted to a time-boxed pilot with recalibration monitoring.
+
+*(Note: No post-hoc weight, threshold, or gate changes were performed; addressing `BSS = -0.12159` and `poutcome="success"` under-weighting is scoped for a clean `v2.0.0` pipeline on a new holdout.)*
 
 ### Pre-Committed Decision D-6 (Conditional Outcome Templates)
-Recorded verbatim **prior to opening `[32950, 41188)`** (replacing `D-4` so each gate branch uses its pre-committed wording without pre-judging the sealed holdout):
+Recorded verbatim **prior to opening `[32950, 41188)`** (`LIMITED PILOT` branch triggered above):
 
 - **If `GO`:**
   > RankGuard evaluated the frozen `v1.0.2` model against pre-registered release gates on the single-touch sealed holdout and issued a `GO` decision. The model cleared chunked lift, value uplift over random, Brier skill score, and zero hard operational/parity/contract failures, and is approved for controlled rollout under active drift monitoring.
 
-- **If `LIMITED PILOT`:**
+- **If `LIMITED PILOT`:** *(ISSUED)*
   > RankGuard evaluated the frozen `v1.0.2` model on the single-touch sealed holdout and issued a `LIMITED PILOT` decision. While ranking lift exceeded random with zero hard failures, value uplift or calibration stability did not clear full-release thresholds; deployment is restricted to a time-boxed pilot with recalibration monitoring.
 
 - **If `NO-GO`:**

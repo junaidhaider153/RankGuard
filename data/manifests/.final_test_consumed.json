@@ -1,0 +1,7 @@
+{
+  "consumed_utc": "2026-12-08T19:41:55.189241+00:00",
+  "completed_utc": "2026-12-08T19:42:08.774689+00:00",
+  "status": "completed",
+  "freeze_manifest_sha256": "afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58",
+  "rows_loaded": 8238
+}

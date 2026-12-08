@@ -1,0 +1,1306 @@
+{
+  "scope": "sealed_final_test_[32950,41188)_single_evaluation",
+  "split": "final_test",
+  "evaluated_utc": "2026-12-08T19:42:08.682215+00:00",
+  "git_commit": "453665d",
+  "bundle_version": "v1.0.2",
+  "freeze_manifest_sha256": "afe4cdeeb76756d6c6725c0b7572634b4a460ab5f9ae8215a59252996b39fd58",
+  "release_gates_sha256": "2a6712f855adcf21f7d640f16b0891457ec84502f5e2a2e4db6474cc7620ea33",
+  "first_access_utc": "2026-12-08T19:41:55.189241+00:00",
+  "access_count": 1,
+  "record_id_aligned": true,
+  "rejected_count": 0,
+  "hard_operational_or_parity_failures": 0,
+  "operational_parity_audit": {
+    "hard_failures": 0,
+    "failures": [],
+    "parity_mode": "independent_offline_vs_fresh_api",
+    "hash_mismatches": [],
+    "max_prob_parity_diff": 0.0,
+    "max_duration_parity_diff": 0.0,
+    "max_parity_diff": 0.0,
+    "live_chaos_probe_passed": true,
+    "chaos_scorecard_16_16": true,
+    "chaos_scorecard_passed": true,
+    "chaos_drills_passed": "22/22"
+  },
+  "feature_contract_audit": {
+    "passed": true,
+    "schema_matches_freeze": true,
+    "forbidden_hits": [],
+    "required_columns": [
+      "age",
+      "pdays",
+      "previous",
+      "job",
+      "marital",
+      "education",
+      "default",
+      "housing",
+      "loan",
+      "poutcome"
+    ]
+  },
+  "slice_collapse_audit": {
+    "passed": true,
+    "inconclusive": false,
+    "min_selected": 20,
+    "min_within_lift": 0.5,
+    "checked_slices": [
+      "age_lt_30",
+      "age_30_to_50",
+      "age_gt_50",
+      "marital_married",
+      "marital_single",
+      "marital_divorced",
+      "previous_eq_0",
+      "previous_gt_0",
+      "poutcome_success",
+      "education_unknown",
+      "default_unknown"
+    ],
+    "collapsed_slices": []
+  },
+  "classification": {
+    "n_rows": 8238,
+    "n_positives": 2540,
+    "prevalence": 0.3083272638990046,
+    "average_precision": 0.43734393461345056,
+    "roc_auc": 0.5870422485579967,
+    "brier_score": 0.23919203876130754,
+    "log_loss": 0.7288231368110258,
+    "brier_reference_prevalence_only": 0.213262,
+    "brier_skill_score": -0.12159,
+    "calibration_intercept": 0.18575,
+    "calibration_slope": 0.500578
+  },
+  "calibration_diagnostics": {
+    "prevalence": 0.308327,
+    "brier_score": 0.239192,
+    "brier_reference_prevalence_only": 0.213262,
+    "brier_skill_score": -0.12159,
+    "calibration_intercept": 0.18575,
+    "calibration_slope": 0.500578
+  },
+  "mean_calibrated_probability": 0.133313,
+  "random_baseline_ap_at_test_prevalence": 0.308327,
+  "policy": {
+    "expected_value_capped_20pct": {
+      "n_valid": 8238,
+      "positives": 2540,
+      "prevalence": 0.3083272638990046,
+      "selected_count": 1647,
+      "true_positives": 812,
+      "precision_at_capacity": 0.4930176077717061,
+      "recall_at_capacity": 0.31968503937007875,
+      "lift_at_capacity": 1.5990075011115412,
+      "offline_value": 72965.0,
+      "expected_value": 37211.255552,
+      "value_uplift_over_random": 30418.5
+    },
+    "batched_1000_eval": {
+      "batch_size": 1000,
+      "n_batches": 9,
+      "total_rows": 8238,
+      "total_selected": 1647,
+      "total_true_positives": 663,
+      "pooled_per_batch_offline_value": 58065.0,
+      "pooled_per_batch_random_baseline_value": 42546.5,
+      "pooled_per_batch_value_uplift_over_random": 15518.5,
+      "pooled_per_batch_precision": 0.40255,
+      "pooled_per_batch_lift": 1.305594,
+      "lift_summary": {
+        "mean": 1.280541,
+        "std": 0.214308,
+        "min": 0.756303,
+        "max": 1.554054
+      },
+      "value_summary": {
+        "mean": 6451.67,
+        "std": 4896.02,
+        "min": 800.0,
+        "max": 13900.0
+      },
+      "precision_summary": {
+        "mean": 0.422589,
+        "std": 0.247985
+      },
+      "chunks": [
+        {
+          "batch_index": 0,
+          "row_slice": [
+            0,
+            1000
+          ],
+          "n_rows": 1000,
+          "positives": 74,
+          "prevalence": 0.074,
+          "selected_count": 200,
+          "true_positives": 23,
+          "precision_at_capacity": 0.115,
+          "lift_at_capacity": 1.554054,
+          "offline_value": 1300.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 1,
+          "row_slice": [
+            1000,
+            2000
+          ],
+          "n_rows": 1000,
+          "positives": 86,
+          "prevalence": 0.086,
+          "selected_count": 200,
+          "true_positives": 23,
+          "precision_at_capacity": 0.115,
+          "lift_at_capacity": 1.337209,
+          "offline_value": 1300.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 2,
+          "row_slice": [
+            2000,
+            3000
+          ],
+          "n_rows": 1000,
+          "positives": 119,
+          "prevalence": 0.119,
+          "selected_count": 200,
+          "true_positives": 18,
+          "precision_at_capacity": 0.09,
+          "lift_at_capacity": 0.756303,
+          "offline_value": 800.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 3,
+          "row_slice": [
+            3000,
+            4000
+          ],
+          "n_rows": 1000,
+          "positives": 321,
+          "prevalence": 0.321,
+          "selected_count": 200,
+          "true_positives": 75,
+          "precision_at_capacity": 0.375,
+          "lift_at_capacity": 1.168224,
+          "offline_value": 6500.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 4,
+          "row_slice": [
+            4000,
+            5000
+          ],
+          "n_rows": 1000,
+          "positives": 343,
+          "prevalence": 0.343,
+          "selected_count": 200,
+          "true_positives": 95,
+          "precision_at_capacity": 0.475,
+          "lift_at_capacity": 1.38484,
+          "offline_value": 8500.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 5,
+          "row_slice": [
+            5000,
+            6000
+          ],
+          "n_rows": 1000,
+          "positives": 436,
+          "prevalence": 0.436,
+          "selected_count": 200,
+          "true_positives": 107,
+          "precision_at_capacity": 0.535,
+          "lift_at_capacity": 1.227064,
+          "offline_value": 9700.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 6,
+          "row_slice": [
+            6000,
+            7000
+          ],
+          "n_rows": 1000,
+          "positives": 531,
+          "prevalence": 0.531,
+          "selected_count": 200,
+          "true_positives": 143,
+          "precision_at_capacity": 0.715,
+          "lift_at_capacity": 1.346516,
+          "offline_value": 13300.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 7,
+          "row_slice": [
+            7000,
+            8000
+          ],
+          "n_rows": 1000,
+          "positives": 513,
+          "prevalence": 0.513,
+          "selected_count": 200,
+          "true_positives": 149,
+          "precision_at_capacity": 0.745,
+          "lift_at_capacity": 1.452242,
+          "offline_value": 13900.0,
+          "binding_constraint": "capacity"
+        },
+        {
+          "batch_index": 8,
+          "row_slice": [
+            8000,
+            8238
+          ],
+          "n_rows": 238,
+          "positives": 117,
+          "prevalence": 0.491597,
+          "selected_count": 47,
+          "true_positives": 30,
+          "precision_at_capacity": 0.638298,
+          "lift_at_capacity": 1.298418,
+          "offline_value": 2765.0,
+          "binding_constraint": "capacity"
+        }
+      ]
+    },
+    "expected_value_capped_10pct": {
+      "n_valid": 8238,
+      "positives": 2540,
+      "prevalence": 0.3083272638990046,
+      "selected_count": 823,
+      "true_positives": 58,
+      "precision_at_capacity": 0.07047387606318348,
+      "recall_at_capacity": 0.02283464566929134,
+      "lift_at_capacity": 0.22856842165689192,
+      "offline_value": 1685.0,
+      "expected_value": 4710.044022
+    },
+    "fixed_threshold_0.50": {
+      "n_valid": 8238,
+      "positives": 2540,
+      "prevalence": 0.3083272638990046,
+      "selected_count": 275,
+      "true_positives": 17,
+      "precision_at_capacity": 0.06181818181818182,
+      "recall_at_capacity": 0.0066929133858267716,
+      "lift_at_capacity": 0.20049534717251252,
+      "offline_value": 325.0,
+      "expected_value": 1560.07891
+    },
+    "random_baseline_20pct": {
+      "n_valid": 8238,
+      "positives": 2540,
+      "prevalence": 0.3083272638990046,
+      "selected_count": 1647,
+      "expected_true_positives": 507.815,
+      "precision_at_capacity": 0.3083272638990046,
+      "recall_at_capacity": 0.19992716678805536,
+      "lift_at_capacity": 1.0,
+      "offline_value": 42546.50036416606
+    },
+    "random_baseline_10pct": {
+      "n_valid": 8238,
+      "positives": 2540,
+      "prevalence": 0.3083272638990046,
+      "selected_count": 823,
+      "expected_true_positives": 253.7533,
+      "precision_at_capacity": 0.3083272638990046,
+      "recall_at_capacity": 0.09990288905074048,
+      "lift_at_capacity": 1.0,
+      "offline_value": 21260.33381888808
+    },
+    "call_none": {
+      "n_valid": 8238,
+      "positives": 2540,
+      "prevalence": 0.3083272638990046,
+      "selected_count": 0,
+      "true_positives": 0,
+      "precision_at_capacity": null,
+      "recall_at_capacity": 0.0,
+      "lift_at_capacity": null,
+      "offline_value": 0.0
+    }
+  },
+  "heuristic_comparators": {
+    "poutcome_eq_success": {
+      "matched_rows": 1205,
+      "pooled_20pct": {
+        "selected_count": 1647,
+        "true_positives": 857,
+        "precision_at_capacity": 0.52034,
+        "lift_at_capacity": 1.687622,
+        "offline_value": 77465.0,
+        "value_uplift_over_random": 34918.5
+      },
+      "chunked_1000_20pct": {
+        "selected_count": 1647,
+        "true_positives": 730,
+        "precision_at_capacity": 0.44323,
+        "lift_at_capacity": 1.437531,
+        "offline_value": 64765.0,
+        "value_uplift_over_random": 22218.5
+      }
+    },
+    "poutcome_success_gt_failure": {
+      "matched_rows": 3350,
+      "pooled_20pct": {
+        "selected_count": 1647,
+        "true_positives": 853,
+        "precision_at_capacity": 0.517911,
+        "lift_at_capacity": 1.679746,
+        "offline_value": 77065.0,
+        "value_uplift_over_random": 34518.5
+      },
+      "chunked_1000_20pct": {
+        "selected_count": 1647,
+        "true_positives": 719,
+        "precision_at_capacity": 0.436551,
+        "lift_at_capacity": 1.41587,
+        "offline_value": 63665.0,
+        "value_uplift_over_random": 21118.5
+      }
+    },
+    "previous_gt_0": {
+      "matched_rows": 3350,
+      "pooled_20pct": {
+        "selected_count": 1647,
+        "true_positives": 362,
+        "precision_at_capacity": 0.219794,
+        "lift_at_capacity": 0.712858,
+        "offline_value": 27965.0,
+        "value_uplift_over_random": -14581.5
+      },
+      "chunked_1000_20pct": {
+        "selected_count": 1647,
+        "true_positives": 550,
+        "precision_at_capacity": 0.33394,
+        "lift_at_capacity": 1.083072,
+        "offline_value": 46765.0,
+        "value_uplift_over_random": 4218.5
+      }
+    }
+  },
+  "prior_success_coverage": {
+    "total_prior_success": 1205,
+    "positive_prior_success": 831,
+    "prior_success_prevalence": 0.689627,
+    "model_pooled_selected": 793,
+    "model_pooled_missed": 412,
+    "model_pooled_miss_rate": 0.341909,
+    "model_chunked_selected": 666,
+    "model_chunked_missed": 539,
+    "model_chunked_miss_rate": 0.447303
+  },
+  "regression_workload": {
+    "n_rows": 8238,
+    "mae_seconds": 665.1115,
+    "unclipped_mae_seconds": 665.1115,
+    "negative_predictions_clipped": 0,
+    "rmse_seconds": 13281.9862,
+    "r2": -2797.276274,
+    "medae_seconds": 129.3399,
+    "actual_total_seconds": 2204533.0,
+    "predicted_total_seconds": 6188824.19,
+    "total_workload_bias_seconds": 3984291.19,
+    "total_workload_bias_pct": 180.7318,
+    "predicted_handling_minutes": 107266.07,
+    "actual_handling_minutes": 40861.22
+  },
+  "latency": {
+    "total_batch_rows": 8238,
+    "end_to_end_ms": 531.68,
+    "ms_per_row": 0.0645
+  },
+  "moving_block_bootstrap": {
+    "method": "moving_block_bootstrap",
+    "block_length": 200,
+    "effective_block_length": 200,
+    "batch_size": 1000,
+    "n_resamples": 2000,
+    "confidence_level": 0.95,
+    "seed": 2026,
+    "assumptions": [
+      "Approximate local stationarity within contiguous blocks of length 200.",
+      "Contiguous blocks preserve local autocorrelation & temporal regime clustering.",
+      "Descriptive CI only: does not extrapolate under future macro/regime shifts."
+    ],
+    "average_precision": {
+      "mean": 0.436504,
+      "ci_lower": 0.375468,
+      "ci_upper": 0.492154,
+      "valid_draws": 2000
+    },
+    "lift_at_20pct": {
+      "mean": 1.590437,
+      "ci_lower": 1.471002,
+      "ci_upper": 1.712282,
+      "valid_draws": 2000
+    },
+    "offline_value_20pct": {
+      "mean": 72681.5,
+      "ci_lower": 58662.5,
+      "ci_upper": 87065.0,
+      "valid_draws": 2000
+    },
+    "chunked_lift_at_20pct": {
+      "mean": 1.550311,
+      "ci_lower": 1.43493,
+      "ci_upper": 1.666486,
+      "valid_draws": 2000
+    },
+    "chunked_value_uplift_20pct": {
+      "mean": 27991.040659,
+      "ci_lower": 21055.81118,
+      "ci_upper": 35161.091588,
+      "valid_draws": 2000
+    },
+    "brier_score": {
+      "mean": 0.239889,
+      "ci_lower": 0.202221,
+      "ci_upper": 0.277427,
+      "valid_draws": 2000
+    },
+    "brier_skill_score": {
+      "mean": -0.125576,
+      "ci_lower": -0.200556,
+      "ci_upper": -0.063413,
+      "valid_draws": 2000
+    }
+  },
+  "slices": [
+    {
+      "slice": "all_rows",
+      "n_rows": 8238,
+      "n_positives": 2540,
+      "prevalence": 0.308327,
+      "selected_count": 1647,
+      "selection_rate": 0.199927,
+      "average_precision": 0.437344,
+      "precision_at_selected": 0.493018,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "age_lt_30",
+      "n_rows": 1945,
+      "n_positives": 588,
+      "prevalence": 0.302314,
+      "selected_count": 721,
+      "selection_rate": 0.370694,
+      "average_precision": 0.439411,
+      "precision_at_selected": 0.386963,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "age_30_to_50",
+      "n_rows": 4506,
+      "n_positives": 1242,
+      "prevalence": 0.275632,
+      "selected_count": 575,
+      "selection_rate": 0.127608,
+      "average_precision": 0.414463,
+      "precision_at_selected": 0.565217,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "age_gt_50",
+      "n_rows": 1787,
+      "n_positives": 710,
+      "prevalence": 0.397314,
+      "selected_count": 351,
+      "selection_rate": 0.196419,
+      "average_precision": 0.518053,
+      "precision_at_selected": 0.592593,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "marital_married",
+      "n_rows": 4195,
+      "n_positives": 1320,
+      "prevalence": 0.31466,
+      "selected_count": 628,
+      "selection_rate": 0.149702,
+      "average_precision": 0.442072,
+      "precision_at_selected": 0.576433,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "marital_single",
+      "n_rows": 3181,
+      "n_positives": 961,
+      "prevalence": 0.302106,
+      "selected_count": 898,
+      "selection_rate": 0.282301,
+      "average_precision": 0.428026,
+      "precision_at_selected": 0.416481,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "marital_divorced",
+      "n_rows": 844,
+      "n_positives": 252,
+      "prevalence": 0.298578,
+      "selected_count": 104,
+      "selection_rate": 0.123223,
+      "average_precision": 0.457662,
+      "precision_at_selected": 0.663462,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "previous_eq_0",
+      "n_rows": 4888,
+      "n_positives": 1229,
+      "prevalence": 0.251432,
+      "selected_count": 680,
+      "selection_rate": 0.139116,
+      "average_precision": 0.267624,
+      "precision_at_selected": 0.277941,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "previous_gt_0",
+      "n_rows": 3350,
+      "n_positives": 1311,
+      "prevalence": 0.391343,
+      "selected_count": 967,
+      "selection_rate": 0.288657,
+      "average_precision": 0.552568,
+      "precision_at_selected": 0.644261,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "poutcome_success",
+      "n_rows": 1205,
+      "n_positives": 831,
+      "prevalence": 0.689627,
+      "selected_count": 793,
+      "selection_rate": 0.658091,
+      "average_precision": 0.683229,
+      "precision_at_selected": 0.682219,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "job_unknown",
+      "n_rows": 64,
+      "n_positives": 22,
+      "prevalence": 0.34375,
+      "selected_count": 18,
+      "selection_rate": 0.28125,
+      "average_precision": 0.407833,
+      "precision_at_selected": 0.444444,
+      "weak_evidence": true,
+      "weak_evidence_reasons": [
+        "n_rows=64 < 100"
+      ]
+    },
+    {
+      "slice": "education_unknown",
+      "n_rows": 409,
+      "n_positives": 167,
+      "prevalence": 0.408313,
+      "selected_count": 102,
+      "selection_rate": 0.249389,
+      "average_precision": 0.495936,
+      "precision_at_selected": 0.539216,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    },
+    {
+      "slice": "default_unknown",
+      "n_rows": 580,
+      "n_positives": 96,
+      "prevalence": 0.165517,
+      "selected_count": 38,
+      "selection_rate": 0.065517,
+      "average_precision": 0.265619,
+      "precision_at_selected": 0.526316,
+      "weak_evidence": false,
+      "weak_evidence_reasons": []
+    }
+  ],
+  "feature_importance": {
+    "scoring": "average_precision",
+    "n_repeats": 10,
+    "seed": 42,
+    "top_native_transformed_features": [
+      {
+        "transformed_feature": "cat__job_housemaid",
+        "coef": -0.302464,
+        "abs_coef": 0.302464,
+        "odds_ratio": 0.739
+      },
+      {
+        "transformed_feature": "cat__marital_unknown",
+        "coef": 0.299352,
+        "abs_coef": 0.299352,
+        "odds_ratio": 1.349
+      },
+      {
+        "transformed_feature": "cat__job_retired",
+        "coef": 0.294191,
+        "abs_coef": 0.294191,
+        "odds_ratio": 1.342
+      },
+      {
+        "transformed_feature": "cat__job_student",
+        "coef": 0.178779,
+        "abs_coef": 0.178779,
+        "odds_ratio": 1.1958
+      },
+      {
+        "transformed_feature": "cat__job_unemployed",
+        "coef": -0.172179,
+        "abs_coef": 0.172179,
+        "odds_ratio": 0.8418
+      },
+      {
+        "transformed_feature": "cat__marital_divorced",
+        "coef": -0.135544,
+        "abs_coef": 0.135544,
+        "odds_ratio": 0.8732
+      },
+      {
+        "transformed_feature": "cat__education_basic.6y",
+        "coef": 0.123089,
+        "abs_coef": 0.123089,
+        "odds_ratio": 1.131
+      },
+      {
+        "transformed_feature": "cat__education_basic.4y",
+        "coef": -0.118894,
+        "abs_coef": 0.118894,
+        "odds_ratio": 0.8879
+      },
+      {
+        "transformed_feature": "cat__education_unknown",
+        "coef": -0.110963,
+        "abs_coef": 0.110963,
+        "odds_ratio": 0.895
+      },
+      {
+        "transformed_feature": "cat__marital_married",
+        "coef": -0.101584,
+        "abs_coef": 0.101584,
+        "odds_ratio": 0.9034
+      },
+      {
+        "transformed_feature": "cat__housing_unknown",
+        "coef": -0.101492,
+        "abs_coef": 0.101492,
+        "odds_ratio": 0.9035
+      },
+      {
+        "transformed_feature": "cat__loan_unknown",
+        "coef": -0.101492,
+        "abs_coef": 0.101492,
+        "odds_ratio": 0.9035
+      },
+      {
+        "transformed_feature": "cat__job_entrepreneur",
+        "coef": 0.086335,
+        "abs_coef": 0.086335,
+        "odds_ratio": 1.0902
+      },
+      {
+        "transformed_feature": "cat__education_university.degree",
+        "coef": 0.084459,
+        "abs_coef": 0.084459,
+        "odds_ratio": 1.0881
+      },
+      {
+        "transformed_feature": "cat__job_unknown",
+        "coef": 0.082149,
+        "abs_coef": 0.082149,
+        "odds_ratio": 1.0856
+      }
+    ],
+    "column_comparison": [
+      {
+        "column": "pdays",
+        "native_l2_coef": 0.020576,
+        "perm_ap_drop_mean": 0.148918,
+        "perm_ap_drop_std": 0.003767
+      },
+      {
+        "column": "job",
+        "native_l2_coef": 0.512972,
+        "perm_ap_drop_mean": 0.009449,
+        "perm_ap_drop_std": 0.002288
+      },
+      {
+        "column": "default",
+        "native_l2_coef": 0.084273,
+        "perm_ap_drop_mean": 0.003623,
+        "perm_ap_drop_std": 0.00058
+      },
+      {
+        "column": "poutcome",
+        "native_l2_coef": 0.006078,
+        "perm_ap_drop_mean": 0.000317,
+        "perm_ap_drop_std": 6.4e-05
+      },
+      {
+        "column": "marital",
+        "native_l2_coef": 0.350843,
+        "perm_ap_drop_mean": 0.000157,
+        "perm_ap_drop_std": 0.000583
+      },
+      {
+        "column": "loan",
+        "native_l2_coef": 0.123986,
+        "perm_ap_drop_mean": 0.000131,
+        "perm_ap_drop_std": 0.000588
+      },
+      {
+        "column": "housing",
+        "native_l2_coef": 0.122313,
+        "perm_ap_drop_mean": 3.2e-05,
+        "perm_ap_drop_std": 0.000385
+      },
+      {
+        "column": "education",
+        "native_l2_coef": 0.247077,
+        "perm_ap_drop_mean": -0.004266,
+        "perm_ap_drop_std": 0.001939
+      },
+      {
+        "column": "age",
+        "native_l2_coef": 0.060909,
+        "perm_ap_drop_mean": -0.01142,
+        "perm_ap_drop_std": 0.002383
+      },
+      {
+        "column": "previous",
+        "native_l2_coef": 0.013747,
+        "perm_ap_drop_mean": -0.014317,
+        "perm_ap_drop_std": 0.001942
+      }
+    ],
+    "spearman_rank_corr": 0.1394,
+    "divergence_note": "Native L2 weights reflect training-block [0,24712) log-odds associations (where history features previous/poutcome are >99% constant), whereas held-out permutation on policy_validation measures real AP contribution after prior & history-mix shifts (hence age/previous/poutcome gain outsized permutation importance despite regularized training weights)."
+  },
+  "proxy_review": {
+    "reviewed_attributes": [
+      "age",
+      "marital"
+    ],
+    "pii_present": false,
+    "age_bands": [
+      {
+        "group": "age_30_50",
+        "n_rows": 4506,
+        "n_positives": 1242,
+        "observed_rate": 0.275632,
+        "mean_pred_prob": 0.129871,
+        "selection_rate": 0.127608,
+        "precision_at_selected": 0.565217,
+        "weak_evidence": false
+      },
+      {
+        "group": "age_gt_50",
+        "n_rows": 1787,
+        "n_positives": 710,
+        "observed_rate": 0.397314,
+        "mean_pred_prob": 0.132018,
+        "selection_rate": 0.196419,
+        "precision_at_selected": 0.592593,
+        "weak_evidence": false
+      },
+      {
+        "group": "age_lt_30",
+        "n_rows": 1945,
+        "n_positives": 588,
+        "observed_rate": 0.302314,
+        "mean_pred_prob": 0.142476,
+        "selection_rate": 0.370694,
+        "precision_at_selected": 0.386963,
+        "weak_evidence": false
+      }
+    ],
+    "marital_groups": [
+      {
+        "group": "divorced",
+        "n_rows": 844,
+        "n_positives": 252,
+        "observed_rate": 0.298578,
+        "mean_pred_prob": 0.124141,
+        "selection_rate": 0.123223,
+        "precision_at_selected": 0.663462,
+        "weak_evidence": false
+      },
+      {
+        "group": "married",
+        "n_rows": 4195,
+        "n_positives": 1320,
+        "observed_rate": 0.31466,
+        "mean_pred_prob": 0.129976,
+        "selection_rate": 0.149702,
+        "precision_at_selected": 0.576433,
+        "weak_evidence": false
+      },
+      {
+        "group": "single",
+        "n_rows": 3181,
+        "n_positives": 961,
+        "observed_rate": 0.302106,
+        "mean_pred_prob": 0.139675,
+        "selection_rate": 0.282301,
+        "precision_at_selected": 0.416481,
+        "weak_evidence": false
+      },
+      {
+        "group": "unknown",
+        "n_rows": 18,
+        "n_positives": 7,
+        "observed_rate": 0.388889,
+        "mean_pred_prob": 0.216611,
+        "selection_rate": 0.944444,
+        "precision_at_selected": 0.411765,
+        "weak_evidence": true
+      }
+    ],
+    "governance_note": "`age` correlates with occupational/retiree status (`job='retired'`, `student`) and macro-campaign shifts across 2008-2010; selection rates differ by age band (`<30` & `>50` higher propensity in later blocks). Do not deploy automated exclusion/credit decisions without fairness/human-review controls."
+  },
+  "error_examples": {
+    "false_positives_count_total": 835,
+    "false_negatives_count_total": 1728,
+    "false_positives": [
+      {
+        "error_type": "FP",
+        "record_id": 40489,
+        "age": 30,
+        "job": "admin.",
+        "marital": "single",
+        "education": "high.school",
+        "pdays": 22,
+        "previous": 1,
+        "poutcome": "success",
+        "pred_probability": 0.996387,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 153757.2,
+        "actual_duration_sec": 18.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FP",
+        "record_id": 40893,
+        "age": 27,
+        "job": "student",
+        "marital": "single",
+        "education": "unknown",
+        "pdays": 20,
+        "previous": 4,
+        "poutcome": "failure",
+        "pred_probability": 0.989704,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 49193.83,
+        "actual_duration_sec": 512.0,
+        "warnings": [
+          "anomaly_flag"
+        ]
+      },
+      {
+        "error_type": "FP",
+        "record_id": 40836,
+        "age": 30,
+        "job": "student",
+        "marital": "single",
+        "education": "professional.course",
+        "pdays": 19,
+        "previous": 1,
+        "poutcome": "success",
+        "pred_probability": 0.988596,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 57748.09,
+        "actual_duration_sec": 1616.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FP",
+        "record_id": 41105,
+        "age": 32,
+        "job": "admin.",
+        "marital": "single",
+        "education": "high.school",
+        "pdays": 19,
+        "previous": 2,
+        "poutcome": "failure",
+        "pred_probability": 0.986554,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 42916.57,
+        "actual_duration_sec": 191.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FP",
+        "record_id": 40745,
+        "age": 29,
+        "job": "technician",
+        "marital": "single",
+        "education": "professional.course",
+        "pdays": 18,
+        "previous": 1,
+        "poutcome": "success",
+        "pred_probability": 0.980742,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 34811.54,
+        "actual_duration_sec": 251.0,
+        "warnings": [
+          "anomaly_flag"
+        ]
+      },
+      {
+        "error_type": "FP",
+        "record_id": 40555,
+        "age": 34,
+        "job": "admin.",
+        "marital": "married",
+        "education": "university.degree",
+        "pdays": 18,
+        "previous": 2,
+        "poutcome": "failure",
+        "pred_probability": 0.979684,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 28335.55,
+        "actual_duration_sec": 161.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FP",
+        "record_id": 40849,
+        "age": 35,
+        "job": "admin.",
+        "marital": "married",
+        "education": "university.degree",
+        "pdays": 18,
+        "previous": 2,
+        "poutcome": "failure",
+        "pred_probability": 0.97962,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 28270.38,
+        "actual_duration_sec": 110.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FP",
+        "record_id": 40885,
+        "age": 28,
+        "job": "admin.",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 17,
+        "previous": 1,
+        "poutcome": "success",
+        "pred_probability": 0.973577,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 24409.57,
+        "actual_duration_sec": 116.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FP",
+        "record_id": 41045,
+        "age": 30,
+        "job": "student",
+        "marital": "single",
+        "education": "high.school",
+        "pdays": 17,
+        "previous": 2,
+        "poutcome": "failure",
+        "pred_probability": 0.973259,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 24070.02,
+        "actual_duration_sec": 196.0,
+        "warnings": [
+          "anomaly_flag"
+        ]
+      },
+      {
+        "error_type": "FP",
+        "record_id": 40386,
+        "age": 46,
+        "job": "admin.",
+        "marital": "single",
+        "education": "high.school",
+        "pdays": 17,
+        "previous": 1,
+        "poutcome": "success",
+        "pred_probability": 0.97149,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 24153.31,
+        "actual_duration_sec": 510.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FP",
+        "record_id": 41028,
+        "age": 28,
+        "job": "admin.",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 17,
+        "previous": 3,
+        "poutcome": "failure",
+        "pred_probability": 0.968015,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 16833.84,
+        "actual_duration_sec": 92.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FP",
+        "record_id": 40857,
+        "age": 30,
+        "job": "technician",
+        "marital": "unknown",
+        "education": "university.degree",
+        "pdays": 16,
+        "previous": 1,
+        "poutcome": "success",
+        "pred_probability": 0.966789,
+        "selected": true,
+        "actual_y": 0,
+        "pred_duration_sec": 17850.36,
+        "actual_duration_sec": 131.0,
+        "warnings": []
+      }
+    ],
+    "false_negatives": [
+      {
+        "error_type": "FN",
+        "record_id": 40167,
+        "age": 28,
+        "job": "self-employed",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 999,
+        "previous": 0,
+        "poutcome": "nonexistent",
+        "pred_probability": 0.108698,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 262.25,
+        "actual_duration_sec": 198.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 39709,
+        "age": 31,
+        "job": "services",
+        "marital": "single",
+        "education": "basic.9y",
+        "pdays": 999,
+        "previous": 0,
+        "poutcome": "nonexistent",
+        "pred_probability": 0.108697,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 278.35,
+        "actual_duration_sec": 214.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 39009,
+        "age": 31,
+        "job": "self-employed",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 999,
+        "previous": 0,
+        "poutcome": "nonexistent",
+        "pred_probability": 0.108693,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 262.13,
+        "actual_duration_sec": 854.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 39547,
+        "age": 31,
+        "job": "self-employed",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 999,
+        "previous": 0,
+        "poutcome": "nonexistent",
+        "pred_probability": 0.108693,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 262.13,
+        "actual_duration_sec": 210.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 38447,
+        "age": 23,
+        "job": "technician",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 999,
+        "previous": 0,
+        "poutcome": "nonexistent",
+        "pred_probability": 0.108685,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 255.13,
+        "actual_duration_sec": 374.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 40768,
+        "age": 26,
+        "job": "technician",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 999,
+        "previous": 0,
+        "poutcome": "nonexistent",
+        "pred_probability": 0.10868,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 255.01,
+        "actual_duration_sec": 374.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 40360,
+        "age": 48,
+        "job": "admin.",
+        "marital": "married",
+        "education": "university.degree",
+        "pdays": 0,
+        "previous": 3,
+        "poutcome": "success",
+        "pred_probability": 0.026065,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 31.77,
+        "actual_duration_sec": 288.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 40387,
+        "age": 41,
+        "job": "admin.",
+        "marital": "divorced",
+        "education": "high.school",
+        "pdays": 0,
+        "previous": 2,
+        "poutcome": "success",
+        "pred_probability": 0.028148,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 41.22,
+        "actual_duration_sec": 231.0,
+        "warnings": [
+          "anomaly_flag"
+        ]
+      },
+      {
+        "error_type": "FN",
+        "record_id": 40380,
+        "age": 48,
+        "job": "admin.",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 0,
+        "previous": 2,
+        "poutcome": "success",
+        "pred_probability": 0.029466,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 39.46,
+        "actual_duration_sec": 118.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 40382,
+        "age": 30,
+        "job": "admin.",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 0,
+        "previous": 2,
+        "poutcome": "success",
+        "pred_probability": 0.031172,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 41.17,
+        "actual_duration_sec": 191.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 40364,
+        "age": 27,
+        "job": "student",
+        "marital": "single",
+        "education": "university.degree",
+        "pdays": 0,
+        "previous": 3,
+        "poutcome": "success",
+        "pred_probability": 0.032225,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 40.09,
+        "actual_duration_sec": 651.0,
+        "warnings": []
+      },
+      {
+        "error_type": "FN",
+        "record_id": 40384,
+        "age": 44,
+        "job": "services",
+        "marital": "divorced",
+        "education": "basic.6y",
+        "pdays": 0,
+        "previous": 1,
+        "poutcome": "success",
+        "pred_probability": 0.033172,
+        "selected": false,
+        "actual_y": 1,
+        "pred_duration_sec": 54.58,
+        "actual_duration_sec": 153.0,
+        "warnings": []
+      }
+    ]
+  }
+}
