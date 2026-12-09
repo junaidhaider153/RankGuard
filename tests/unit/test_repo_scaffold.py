@@ -59,14 +59,14 @@ def test_git_commit_provenance_in_extracted_archive_without_git(
     with pytest.raises(RuntimeError, match="Git commit provenance unavailable"):
         get_git_commit_short(tmp_path)
 
-    # 2. Packaged tree with PROVENANCE.md baseline falls back without .git
+    # 2. Packaged tree with PROVENANCE.md baseline falls back with +unverified suffix without .git
     pkg_dir = tmp_path / "pkg_tree"
     pkg_dir.mkdir()
     (pkg_dir / "pyproject.toml").write_text("[project]\nname='rankguard'\n", encoding="utf-8")
     (pkg_dir / "PROVENANCE.md").write_text(
         (ROOT / "PROVENANCE.md").read_text(encoding="utf-8"), encoding="utf-8"
     )
-    assert get_git_commit_short(pkg_dir) == "086f699"
+    assert get_git_commit_short(pkg_dir) == "086f699+unverified"
 
     # 3. REVISION file takes priority over PROVENANCE fallback when .git is absent
     (pkg_dir / "REVISION").write_text("abc1234\n", encoding="utf-8")
@@ -352,9 +352,12 @@ def test_p19_handover_zip_complete_clean_and_passes_consistency(tmp_path: Path) 
             ".gitignore",
             "reports/incident_log.csv",
             "artifacts/v1.0.2/freeze_manifest.json",
+            "REVISION",
             "checksums.sha256",
         ):
             assert req_file in names, f"Missing from handover ZIP: {req_file}"
+        rev_text = zf.read("REVISION").decode("utf-8").strip()
+        assert len(rev_text) >= 7 and all(c in "0123456789abcdefABCDEF" for c in rev_text)
         ci_text = zf.read(".github/workflows/ci.yml").decode("utf-8")
         for ver in ("v0.9.0", "v1.0.0", "v1.0.1", "v1.0.2"):
             assert ver in ci_text, f"CI missing frozen bundle verification for {ver}"

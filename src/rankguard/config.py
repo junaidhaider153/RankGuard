@@ -508,7 +508,7 @@ def get_git_commit_short(
             prov_file.read_text(encoding="utf-8"),
         )
         if prov_match:
-            return prov_match.group(1)
+            return f"{prov_match.group(1)}+unverified"
 
     if allow_fallback:
         return "uninitialized"
