@@ -51,9 +51,13 @@ def should_include(rel_posix: str) -> bool:
     if any(p in EXCLUDE_DIRS or p.endswith(".egg-info") for p in parts):
         return False
     name = parts[-1]
-    if (name == ".coverage" or name == ".env" or name.startswith(".env.")) and (
-        name != ".env.example"
-    ):
+    if (
+        name == ".coverage"
+        or name.startswith(".coverage.")
+        or name == "coverage.xml"
+        or name == ".env"
+        or name.startswith(".env.")
+    ) and (name != ".env.example"):
         return False
     if rel_posix.startswith(EXCLUDE_PREFIXES):
         return False

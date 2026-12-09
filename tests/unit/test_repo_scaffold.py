@@ -477,3 +477,40 @@ def test_s304_provenance_final_evaluation_hashes_match_disk() -> None:
     ):
         digest = hashlib.sha256((ROOT / rel).read_bytes()).hexdigest()
         assert digest in prov, f"PROVENANCE.md missing exact SHA-256 for {rel}: {digest}"
+
+
+@pytest.mark.req("GOV-005", "NFR-007")
+def test_s308_archives_exclude_coverage_artifacts(tmp_path: Path) -> None:
+    """S3-08: Source and handover archives never bundle .coverage, .coverage.*, or coverage.xml."""
+    import importlib.util
+    import zipfile
+
+    tree = tmp_path / "cov_tree"
+    (tree / "src").mkdir(parents=True)
+    (tree / "README.md").write_text("# test\n", encoding="utf-8")
+    (tree / "src" / "mod.py").write_text("x = 1\n", encoding="utf-8")
+    (tree / ".coverage").write_bytes(b"sqlite-cov")
+    (tree / ".coverage.worker1").write_bytes(b"sqlite-cov-shard")
+    (tree / "coverage.xml").write_text("<coverage/>\n", encoding="utf-8")
+    (tree / "src" / ".coverage").write_bytes(b"nested-cov")
+
+    for script_name, fn_name, out_name in (
+        ("make_package.py", "build_source_package", "pkg.zip"),
+        ("make_handover.py", "build_handover_archive", "handover.zip"),
+    ):
+        spec = importlib.util.spec_from_file_location(script_name, ROOT / "scripts" / script_name)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        builder = getattr(mod, fn_name)
+        zip_path, _ = builder(tree, output_path=tmp_path / out_name, revision="abc1234")
+        with zipfile.ZipFile(zip_path) as zf:
+            names = set(zf.namelist())
+        assert "README.md" in names
+        assert "REVISION" in names
+        assert not any(
+            Path(n).name == ".coverage"
+            or Path(n).name.startswith(".coverage.")
+            or Path(n).name == "coverage.xml"
+            for n in names
+        ), f"Coverage file leaked into {script_name}: {names}"
