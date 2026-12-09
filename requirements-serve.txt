@@ -8,5 +8,5 @@ joblib==1.6.0
 PyYAML==6.0.3
 pydantic==2.14.4
 fastapi==0.165.0
-starlette==1.10.0  # S3-08: pinned alongside httpx==0.28.1; migrate TestClient to httpx2 before next fastapi/starlette bump
-httpx==0.28.1
+starlette==1.10.0  # S3-08: pinned alongside httpx==0.29.0; migrate TestClient to httpx2 before next fastapi/starlette bump
+httpx==0.29.0
