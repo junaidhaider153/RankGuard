@@ -7,7 +7,7 @@
     },
     "NFR-003": {
       "status": "waived",
-      "reason": "External Google Colab hosted CPU execution (verification method D) cannot run inside local/CI pytest and remains [PENDING] post-sweep packaging in docs/REPRODUCTION_LOG.md Section 4; local CPU pinned-stack parity <= 1e-6 is tested in test_bundle_direct_vs_service_and_reordered_columns_parity (SVC-008)."
+      "reason": "External hosted Google Colab execution cannot run inside automated pytest; clean-room no-.git handover ZIP CPU reproduction (fresh Python 3.12 venv, pip check clean, 4/4 bundle checksums 10/10 OK, 96 passed / 0 failed) is recorded with verbatim output in docs/REPRODUCTION_LOG.md Section 4, and parity <= 1e-6 is tested in test_bundle_direct_vs_service_and_reordered_columns_parity (SVC-008)."
     },
     "UI-001": {
       "status": "waived",

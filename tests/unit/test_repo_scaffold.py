@@ -72,7 +72,7 @@ def test_git_commit_provenance_in_extracted_archive_without_git(
     (pkg_dir / "REVISION").write_text("abc1234\n", encoding="utf-8")
     assert get_git_commit_short(pkg_dir) == "abc1234"
 
-    # 4. make_package archive embeds REVISION for clean zip extraction
+    # 4. make_package archive embeds REVISION from git, existing REVISION file, or explicit arg
     spec = importlib.util.spec_from_file_location(
         "make_package", ROOT / "scripts" / "make_package.py"
     )
@@ -82,6 +82,22 @@ def test_git_commit_provenance_in_extracted_archive_without_git(
     out_zip, _ = mp.build_source_package(ROOT, output_path=tmp_path / "src_pkg.zip")
     with zipfile.ZipFile(out_zip) as zf:
         assert "REVISION" in zf.namelist()
+
+    # S3-05: Works inside an extracted no-.git directory via existing REVISION or explicit arg
+    out_from_file, _ = mp.build_source_package(
+        pkg_dir, output_path=tmp_path / "src_pkg_from_file.zip"
+    )
+    with zipfile.ZipFile(out_from_file) as zf:
+        assert zf.read("REVISION").decode("utf-8").strip() == "abc1234"
+
+    bare_dir = tmp_path / "bare_nogit"
+    bare_dir.mkdir()
+    (bare_dir / "README.md").write_text("# bare\n", encoding="utf-8")
+    out_explicit, _ = mp.build_source_package(
+        bare_dir, output_path=tmp_path / "src_pkg_explicit.zip", revision="def5678"
+    )
+    with zipfile.ZipFile(out_explicit) as zf:
+        assert zf.read("REVISION").decode("utf-8").strip() == "def5678"
 
 
 @pytest.mark.req("GOV-001")

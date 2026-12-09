@@ -60,10 +60,32 @@ def should_include(rel_posix: str) -> bool:
     return not rel_posix.endswith(EXCLUDE_SUFFIXES)
 
 
+def _resolve_revision(base: Path, revision: str | None = None) -> str | None:
+    """Resolve short commit revision from explicit arg, git HEAD, or existing REVISION file."""
+    if revision is not None and revision.strip():
+        return revision.strip()
+    rev_proc = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"],
+        cwd=base,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if rev_proc.returncode == 0 and rev_proc.stdout.strip():
+        return rev_proc.stdout.strip()
+    rev_file = base / "REVISION"
+    if rev_file.is_file():
+        rev_text = rev_file.read_text(encoding="utf-8").strip()
+        if rev_text:
+            return rev_text
+    return None
+
+
 def build_source_package(
     root: Path | None = None,
     *,
     output_path: Path | None = None,
+    revision: str | None = None,
 ) -> tuple[Path, int]:
     """Create `handover/rankguard-source.zip` and return `(archive_path, file_count)`."""
     base = (root or ROOT).resolve()
@@ -75,19 +97,13 @@ def build_source_package(
             if not path.is_file() or path.resolve() == out.resolve():
                 continue
             rel = path.relative_to(base).as_posix()
-            if not should_include(rel):
+            if rel == "REVISION" or not should_include(rel):
                 continue
             zf.write(path, rel)
             sums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {rel}")
-        rev_proc = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=base,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if rev_proc.returncode == 0 and rev_proc.stdout.strip():
-            rev_bytes = (rev_proc.stdout.strip() + "\n").encode("utf-8")
+        resolved_rev = _resolve_revision(base, revision=revision)
+        if resolved_rev is not None:
+            rev_bytes = (resolved_rev + "\n").encode("utf-8")
             zf.writestr("REVISION", rev_bytes)
             sums.append(f"{hashlib.sha256(rev_bytes).hexdigest()}  REVISION")
         zf.writestr("source_checksums.sha256", "\n".join(sums) + "\n")

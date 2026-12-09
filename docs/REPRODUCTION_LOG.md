@@ -69,7 +69,18 @@ print('Colab parity PASS:', res['classification']['average_precision'], res['ope
 
 ---
 
-## 4. Clean Colab Capture Slot (Post-Sweep Final Handover)
+## 4. Clean-Room Reproduction Capture (`S3-05` — No-`.git` Handover Archive)
 
-- **Clean Colab CPU Execution Date:** `[PENDING CLEAN COLAB RE-RUN ON v1.0.2]` (`S-16..S-18` notebook interpretations & Duan smearing caveat complete)
-- **Expected Assertion Targets:** `pip check` clean, `sha256sum -c checksums.sha256` `9/9 OK`, `max_parity_diff <= 1e-6`, `policy_validation` `AP == 0.180146`, `lift@20% == 1.631139`.
+- **Clean-Room Execution Date:** `2026-12-09T03:14:16Z` (local Windows 11, CPU-only Python `3.12.14`, fresh `.venv` outside workspace, zero `.git`)
+- **Archive & Revision:** `handover/rankguard-handover.zip` (`198` files, `16` artifact binaries, `REVISION = e551fc9`, `.git exists: False`)
+- **Recorded Verbatim Output:**
+  ```text
+  No broken requirements found.
+  consistency OK
+  v0.9.0: 10/10 OK
+  v1.0.0: 10/10 OK
+  v1.0.1: 10/10 OK
+  v1.0.2: 10/10 OK
+  96 passed, 22 deselected, 7 warnings in 93.77s (0:01:33)
+  ```
+- **Hosted Colab Note (`NFR-003`):** Local clean-room CPU reproduction from the `.git`-free handover archive is verified above (and Docker clean-room reproduction is recorded under `8A`); external hosted Google Colab execution remains waived in `configs/srs_waivers.json` with this real clean-room log attached.
