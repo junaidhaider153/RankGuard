@@ -44,6 +44,7 @@
 
 ## ADR-004: Swappable `TelemetryStore` (Local SQLite Default + Optional Supabase Cloud Showcase)
 - **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Git Commit:** `086f699` | **Phase:** 1 (Architecture)
+- **Superseded in part by:** `ADR-023` (2026-12-09) — the optional Supabase cloud showcase adapter is superseded by local/self-hosted Docker + SQLite deployment (`STORAGE_BACKEND=local` remains active).
 - **Evidence:** The InvoZone handover strictly mandates zero secret keys, zero paid accounts, and full offline/Colab CPU reproducibility. Simultaneously, deploying a live portfolio showcase on Vercel (stateless Python serverless + Next.js) requires durable persistence for prediction logs, delayed-label joins, drift history, and rollback pointers.
 - **Alternatives Considered:**
   1. Hardcode Supabase everywhere (violates zero-secret Colab requirement).
@@ -120,6 +121,7 @@
 
 ## ADR-013: Vercel/Supabase showcase is optional, unverified, and deferred
 - **Status:** Accepted | **Originated:** 2026-11-20T00:00:00Z | **Accepted:** 2026-12-06T13:22:05Z | **Git Commit:** `14c4583` (baseline `086f699`) | **Phase:** 8
+- **Superseded by:** `ADR-023` (2026-12-09) — Vercel/Supabase cloud showcase is retired in favor of local/self-hosted Docker + SQLite deployment.
 - **Evidence:** 500 MB Python limit vs ≈377 MB measured serving stack; Services is beta; no deployment has been attempted.
 - **Alternatives:** Streamlit; local-only demo.
 - **Decision:** Phase 8 only after Phases 1–7 pass; validate with `vercel dev`; `httpx` for Supabase; two-project fallback.
@@ -273,3 +275,18 @@
 - **Decision:** Keep [`reports/final_metrics.json`](../reports/final_metrics.json), [`reports/release_decision.json`](../reports/release_decision.json), and the issued **`LIMITED PILOT`** decision byte-identical (pre-registered Gate `G-2` was evaluated exactly as frozen, the descriptive lower bound `1.075239` still exceeds `1.0`, and `G-3` `BSS = -0.12159` independently governs `LIMITED PILOT`). Disclose and footnote every appearance of the mis-specified `[1.43493, 1.666486]` across docs, and add a forward-looking `chunk_mode="chunk_preserving"` default to `moving_block_bootstrap_ci()` (retaining `chunk_mode="legacy_resampled_chunks"` for exact historical reproducibility).
 - **Consequence:** Preserves immutable single-touch audit provenance while ensuring any future `v2.0.0` evaluation computes chunk-preserving CIs that validly bound the sequential chunked point estimate.
 - **Reconsider if:** Never retroactively alters `v1.0.2` outputs; applies automatically to any future `v2.0.0` evaluation on a new holdout.
+
+## ADR-023: Local/Self-Hosted Dockerized FastAPI + SQLite Deployment (Supersedes `ADR-013` and Supabase Adapter in `ADR-004`)
+- **Status:** Accepted | **Date:** 2026-12-09T20:30:00Z | **Phase:** 8A (Packaging & Local Runtime Direction)
+- **Evidence:** Following single-touch final evaluation (`LIMITED PILOT`, `ADR-021`) and Gap Sweep v3 §8/§8.6, the human lead directed RankGuard to operate as a self-contained local/self-hosted application with zero cloud credentials, no Vercel runtime, and no Supabase dependency. Lean serving verification (`P0-5`, `317.37 MB` `site-packages`) and multi-process testing (§8.6 B) demonstrated that: (1) `rankguard.api:create_app` boots cleanly under `requirements-serve.txt` + `uvicorn==0.54.0` with zero `.git` and zero cloud secrets; (2) `BundleManager` caches active bundle state in process memory and reads SQLite `bundle_registry` on load/activation, so running multiple Uvicorn workers against a shared SQLite file causes stale-bundle divergence across workers; and (3) model `.joblib` binaries are git-ignored and must be mounted read-only (`./artifacts:/app/artifacts:ro`) or built from the extracted handover archive.
+- **Alternatives Considered:**
+  1. Proceed with optional Vercel Functions + Supabase PostgREST showcase (`ADR-013`, unverified, adds cloud credentials and 500 MB serverless constraints).
+  2. Run multi-worker Uvicorn (`--workers > 1`) behind a single SQLite file (rejected: reproduced in-memory active-bundle drift between workers after `POST /bundles/activate`).
+  3. Build a greenfield web UI (`8B`) in the same step (deferred to keep closure focused and avoid unapproved Node/UI dependencies).
+- **Decision:** Adopt Docker + Docker Compose (`Dockerfile`, `docker-compose.yml`, `.dockerignore`) as the primary local/self-hosted deployment path (`8A`), superseding `ADR-013` and the optional Supabase cloud adapter in `ADR-004`:
+  - Digest-pinned `python:3.12-slim` base image installing only `requirements-serve.txt` + `uvicorn==0.54.0` and `pip install --no-deps .`.
+  - Non-root `rankguard` user, read-only root filesystem and read-only `./artifacts:/app/artifacts:ro` bundle mount, writable named volume `/data` with absolute `LOCAL_SQLITE_PATH=/data/telemetry.db` (`STORAGE_BACKEND=local`).
+  - Strictly `--workers 1` for Uvicorn, localhost-only default binding (`127.0.0.1:8000:8000`), and Python stdlib `urllib` `HEALTHCHECK` against `http://127.0.0.1:8000/health`.
+  - Retain `deploy/vercel/` in place marked `DEPRECATED / NOT SUPPORTED`; leave all frozen bundles (`v0.9.0`–`v1.0.2`), release gates, and `LIMITED PILOT` status unchanged; defer optional local UI (`8B`).
+- **Consequence:** Zero-secret self-hosted operation with persistent SQLite telemetry and bundle state across `docker compose down` / `up` restarts (`down -v` deletes data). Any future non-localhost / LAN bind requires an authenticating reverse proxy or API-key gateway in front of `/predict`, `/predict-batch`, and `/health`.
+- **Reconsider if:** Multi-worker horizontal scaling is required in a future major version (requires externalizing per-request bundle version checks or shared state synchronization), or if the human lead explicitly approves a local read-only UI (`8B`) or cloud target.

@@ -1,0 +1,45 @@
+# RankGuard Docker build context exclusions (8A / §8.6 C).
+# NOTE: artifacts/ is intentionally NOT excluded so builds from an extracted handover ZIP
+# include verified model bundles. Model binaries are git-ignored; in a git clone, populate
+# artifacts/ from the handover archive or bind-mount ./artifacts:/app/artifacts:ro.
+
+# Never send raw, interim, or sealed datasets into the serving image
+data/
+
+# Never send git history, local secrets, or runtime state
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+handover/
+.rankguard/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Exclude heavy non-serving artifacts, previews, notebooks, tests, and caches
+reports/figures/
+reports/preview/
+scripts/preview/
+notebooks/
+tests/
+docs/
+.venv/
+venv/
+htmlcov/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.ipynb_checkpoints/
+.coverage
+.coverage.*
+coverage.xml

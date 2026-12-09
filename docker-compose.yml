@@ -1,0 +1,40 @@
+# RankGuard — local/self-hosted FastAPI + SQLite deployment (ADR-023, 8A).
+# Default binding is localhost-only (127.0.0.1:8000). Do NOT expose on 0.0.0.0 / LAN
+# without placing an authenticating reverse proxy (or API key gateway) in front of the service.
+services:
+  rankguard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      STORAGE_BACKEND: local
+      LOCAL_SQLITE_PATH: /data/telemetry.db
+      RANKGUARD_ENV: ${RANKGUARD_ENV:-production}
+      RANKGUARD_LOG_LEVEL: ${RANKGUARD_LOG_LEVEL:-INFO}
+      RANKGUARD_MAX_BATCH_ROWS: ${RANKGUARD_MAX_BATCH_ROWS:-1000}
+      RANKGUARD_N_JOBS: ${RANKGUARD_N_JOBS:-2}
+      RANKGUARD_ADMIN_TOKEN: ${RANKGUARD_ADMIN_TOKEN:-}
+    volumes:
+      - rankguard_data:/data
+      - ./artifacts:/app/artifacts:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import sys, urllib.request; r = urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3); sys.exit(0 if r.status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  rankguard_data:

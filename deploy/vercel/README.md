@@ -1,6 +1,8 @@
-# Vercel deployment notes (Phase 8 — OPTIONAL showcase)
+# Vercel deployment notes (DEPRECATED / NOT SUPPORTED — superseded by `ADR-023`)
 
-**Status: UNVERIFIED DRAFT.** Nothing here has been deployed. Validate each point below with `vercel dev`
+> **Status: DEPRECATED / HISTORICAL DRAFT.** Superseded by **`ADR-023`** (local/self-hosted Docker + SQLite deployment via `Dockerfile` and `docker-compose.yml`). Do **not** deploy RankGuard to Vercel or Supabase. Preserved below for historical provenance only.
+
+**Original Status: UNVERIFIED DRAFT.** Nothing here has been deployed. Validate each point below with `vercel dev`
 and a preview deployment before relying on it. The InvoZone rubric never requires any of this.
 
 ## What was verified (read from Vercel docs, 2026-11-20)

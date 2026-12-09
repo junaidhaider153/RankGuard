@@ -83,4 +83,23 @@ print('Colab parity PASS:', res['classification']['average_precision'], res['ope
   v1.0.2: 10/10 OK
   96 passed, 22 deselected, 7 warnings in 93.77s (0:01:33)
   ```
-- **Hosted Colab Note (`NFR-003`):** Local clean-room CPU reproduction from the `.git`-free handover archive is verified above (and Docker clean-room reproduction is recorded under `8A`); external hosted Google Colab execution remains waived in `configs/srs_waivers.json` with this real clean-room log attached.
+- **Hosted Colab Note (`NFR-003`):** Local clean-room CPU reproduction from the `.git`-free handover archive is verified above (and local host-process serving persistence is recorded in §5 below); external hosted Google Colab execution remains waived in `configs/srs_waivers.json` with this real clean-room log attached.
+
+---
+
+## 5. Local Serving Persistence Drill (`8A` / `ADR-023`)
+
+### 5.1 Host-Process Verification (`uvicorn --workers 1`, Executed `2026-12-09`)
+> **Honest Scope Disclosure:** Docker Desktop / `docker` CLI / WSL is not installed on this Windows development host. The run below is a **host-process verification** of the exact container command (`uvicorn rankguard.api:create_app --factory --host 127.0.0.1 --port 8018 --workers 1`, `STORAGE_BACKEND=local`, persistent `LOCAL_SQLITE_PATH`, `RANKGUARD_SEALED_TEST_PATH` unset) — **not** a local Docker container build.
+
+```text
+Boot 1 /health: {"status": "ready", "model_version": "v1.0.2", "bundle_role": "production", "schema_version": "schema_v1.0.0", "policy_version": "policy_v1.0.0", "storage_backend": "local", "bundle_sha256_verified": true, "trusted_root_verified": true, "runtime_verified": true}
+Boot 1 /predict: {"record_id": 0, "prediction_id": "bd2eaf09-d896-4762-a117-269a972c7c34", "subscription_probability": 0.10280516, "threshold_positive": false, "predicted_duration_seconds": 240.1072, "anomaly_warning": false, "warnings": [], "model_version": "v1.0.2", "schema_version": "schema_v1.0.0", "policy_version": "policy_v1.0.0"}
+Boot 1 /predict-batch: {"valid_count": 5, "rejected_count": 0, "selected_count": 1, "capacity_limit": 1, "model_version": "v1.0.2"}
+Boot 1 /bundles/activate: {"status": "ready", "model_version": "v1.0.1", "bundle_role": "production", "schema_version": "schema_v1.0.0", "policy_version": "policy_v1.0.0", "storage_backend": "local", "bundle_sha256_verified": true, "trusted_root_verified": true, "runtime_verified": true}
+Boot 2 (post-restart) /health: {"status": "ready", "model_version": "v1.0.1", "bundle_role": "production", "schema_version": "schema_v1.0.0", "policy_version": "policy_v1.0.0", "storage_backend": "local", "bundle_sha256_verified": true, "trusted_root_verified": true, "runtime_verified": true}
+Post-restart SQLite verified: prediction_logs=6, bundle_registry=2
+```
+
+### 5.2 Docker Compose Build & Persistence Verification (CI / Docker Host Slot)
+- **Status:** `[PENDING EXECUTION ON UBUNTU CI / DOCKER HOST]` — Automated in `.github/workflows/ci.yml` (`docker-smoke` job on `ubuntu-latest`: `docker compose build`, `docker compose up -d`, `/health`, `/predict`, `/predict-batch`, `docker compose down` -> `docker compose up -d`, SQLite `/data/telemetry.db` persistence assertion). Paste verbatim CI / Docker host output below once executed on a Docker-enabled host.

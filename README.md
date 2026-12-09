@@ -20,7 +20,7 @@ Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering
 | `docs/ARCHITECTURE.md` | Context, split timeline, flows, freeze state machine |
 | `docs/ROADMAP.md` | Phases, exit gates, risks, cut list |
 | `docs/availability_contract.md` | Column-by-column as-of contract + measured addenda |
-| `docs/decision_log.md` | Accepted engineering records **`ADR-001`–`ADR-020`** + 5 Phase-2 hypotheses (`H1`–`H5`) |
+| `docs/decision_log.md` | Accepted engineering records **`ADR-001`–`ADR-023`** + 5 Phase-2 hypotheses (`H1`–`H5`) |
 | `docs/MODEL_CARD.md` | GOV-005 model card (`v1.0.2`), limitations, proxy review, pre-committed D-6 conditional templates |
 | `docs/RUNBOOK.md` | Monitoring alert matrix, manual-only retraining policy, rollback & telemetry cleanup SOPs |
 | `docs/THREAT_MODEL.md` | Pickle/joblib deserialization trust boundary, TOCTOU defense, SHA-256 verification, API bounds |
@@ -29,9 +29,35 @@ Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering
 | `reports/FINAL_REPORT.md` & `reports/release_decision_addendum.md` | Technical handover report (`Section 7 LIMITED PILOT`, `ADR-021`, `ADR-022`) & factual gate/heuristic addendum (`S3-02`) |
 | `PROVENANCE.md` | Immutable `pre-final-test` Git baseline tag (`086f699`), v1.3 planning-kit anchor & `experiments.csv` reconciliation |
 | `.github/workflows/ci.yml` & `.github/dependabot.yml` | Cross-OS GitHub Actions CI (`ubuntu-latest` + `windows-latest`, `--cov-fail-under=80` fast / `85` nightly, `pip-audit`, `lean-serve-smoke`, SHA-pinned actions) & weekly Dependabot |
-| `deploy/vercel/` | Optional, **unverified** Phase 8 UI draft (deferred per `ADR-013`) |
+| `Dockerfile` & `docker-compose.yml` | Primary local/self-hosted FastAPI + SQLite container deployment (`ADR-023`, `--workers 1`, localhost-only `127.0.0.1:8000`) |
+| `deploy/vercel/` | **DEPRECATED / NOT SUPPORTED** historical draft (superseded by `ADR-023`) |
 
-## Quickstart & Local Setup (`STORAGE_BACKEND=local`, zero secrets)
+## Quickstart & Local/Self-Hosted Deployment (`STORAGE_BACKEND=local`, zero secrets, `ADR-023`)
+
+### Primary Path — Docker Compose (Local / Self-Hosted FastAPI + Persistent SQLite)
+> **Bundle binaries note:** `*.joblib` model weights are git-ignored. Run from an extracted `handover/rankguard-handover.zip` archive (which includes `artifacts/v1.0.2/*.joblib`), or place the verified `artifacts/` directory in the repo root before starting Compose (mounted read-only at `/app/artifacts:ro`).
+
+```bash
+# 1. Configure (zero cloud credentials required)
+cp .env.example .env
+
+# 2. Build and start locally (binds strictly to 127.0.0.1:8000 with --workers 1)
+docker compose up --build -d
+
+# 3. Verify readiness (returns HTTP 200 when active bundle passes SHA-256 checks; else 503)
+# Open http://127.0.0.1:8000/health
+docker compose ps
+docker compose logs -f
+
+# 4. Stop WITHOUT deleting persistent SQLite telemetry / bundle_registry volume
+docker compose down
+```
+
+- **Persistence & data-loss warning:** SQLite telemetry, delayed outcomes, drift logs, and `bundle_registry` state live at `/data/telemetry.db` on the `rankguard_data` named volume and survive `docker compose down` → `docker compose up`. Running **`docker compose down -v` deletes the named volume and permanently erases operational telemetry and bundle-state records** (see [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for backup/restore).
+- **Single-worker requirement (`--workers 1`):** `BundleManager` caches the active bundle in process memory and reads `bundle_registry` on load/activation. Running multiple Uvicorn workers against one SQLite file causes stale-bundle divergence across workers after `POST /bundles/activate`; keep `--workers 1`.
+- **Network security warning:** `/health`, `/predict`, and `/predict-batch` have **no built-in authentication** (`/bundles/activate` is disabled with HTTP 404 unless `RANKGUARD_ADMIN_TOKEN` is set). Keep the default `127.0.0.1:8000:8000` localhost bind. Before binding to a LAN or non-localhost interface, place an authenticating reverse proxy (or API-key gateway) in front of RankGuard and configure explicit CORS if a separate UI origin is ever added.
+
+### Alternative Path — Direct Python / Uvicorn Development Setup
 ```bash
 # Linux / macOS
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -50,7 +76,7 @@ ruff check src tests && ruff format --check src tests      # lint & formatting
 mypy src                                                   # strict static typing
 pytest tests/unit tests/integration -m "not final_test"    # unit + integration tests (never opens final_test)
 rankguard score-batch --input <csv> --output <csv>         # CLI scoring on v1.0.2
-uvicorn rankguard.api:create_app --factory --port 8000     # FastAPI service (/health, /predict, /predict-batch)
+uvicorn rankguard.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1  # local FastAPI service (/health, /predict, /predict-batch)
 make handover                                              # cross-platform ZIP with binaries, .github/, .agents/ & SHA-256 checksums
 ```
 Always package handover archives via `make handover` (`python scripts/make_handover.py`) rather than manual OS zipping so hidden dot-folders (`.github/`, `.agents/`) and SHA-256 checksums are preserved. CI workflow definitions live in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`.github/dependabot.yml`](.github/dependabot.yml).

@@ -183,3 +183,96 @@ jobs:
           assert payload['status'] == 'ready' and payload['model_version'] == ACTIVE_BUNDLE and payload['bundle_sha256_verified'] is True
           print('CI bundle-smoke ready:', payload)
           "
+
+  docker-smoke:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Fetch verified bundle binaries when configured (git-ignored .joblib weights)
+        if: ${{ vars.RANKGUARD_BUNDLE_ASSET_URL != '' }}
+        env:
+          ASSET_URL: ${{ vars.RANKGUARD_BUNDLE_ASSET_URL }}
+          ASSET_SHA256: ${{ vars.RANKGUARD_BUNDLE_ASSET_SHA256 }}
+        run: |
+          curl -fSL "$ASSET_URL" -o bundle.tar.gz
+          if [ -n "$ASSET_SHA256" ]; then echo "$ASSET_SHA256  bundle.tar.gz" | sha256sum -c -; fi
+          tar -xzf bundle.tar.gz -C artifacts
+          (cd artifacts/v1.0.2 && sha256sum -c checksums.sha256)
+
+      - name: Build Docker image & run compose smoke + down/up SQLite persistence check (8A)
+        env:
+          HAS_BUNDLES: ${{ vars.RANKGUARD_BUNDLE_ASSET_URL != '' }}
+        run: |
+          docker compose build
+          docker compose up -d
+          python3 - <<'PY'
+          import json, os, time, urllib.error, urllib.request
+
+          has_bundles = os.environ.get("HAS_BUNDLES", "").lower() == "true"
+          url = "http://127.0.0.1:8000/health"
+          last_status, last_body = None, None
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen(url, timeout=3) as r:
+                      last_status = r.status
+                      last_body = json.loads(r.read().decode())
+                      break
+              except urllib.error.HTTPError as e:
+                  last_status = e.code
+                  last_body = json.loads(e.read().decode())
+                  if not has_bundles and last_status == 503:
+                      break
+              except Exception:
+                  pass
+              time.sleep(1)
+
+          print("Initial /health:", last_status, last_body)
+          if has_bundles:
+              assert last_status == 200 and last_body["status"] == "ready" and last_body["model_version"] == "v1.0.2"
+              sample = {
+                  "age": 38, "job": "admin.", "marital": "married", "education": "university.degree",
+                  "default": "no", "housing": "yes", "loan": "no", "contact": "cellular",
+                  "month": "may", "day_of_week": "mon", "pdays": 999, "previous": 0, "poutcome": "nonexistent",
+              }
+              req1 = urllib.request.Request(
+                  "http://127.0.0.1:8000/predict",
+                  data=json.dumps(sample).encode(),
+                  headers={"Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(req1, timeout=5) as r:
+                  assert r.status == 200
+                  p1 = json.loads(r.read().decode())
+                  print("Single /predict:", p1)
+              req2 = urllib.request.Request(
+                  "http://127.0.0.1:8000/predict-batch",
+                  data=json.dumps({"records": [sample] * 5}).encode(),
+                  headers={"Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(req2, timeout=5) as r:
+                  assert r.status == 200
+                  p2 = json.loads(r.read().decode())
+                  assert p2["valid_count"] == 5 and p2["capacity_limit"] == 1
+                  print("Batch /predict-batch:", p2["valid_count"], "valid,", p2["selected_count"], "selected")
+          else:
+              assert last_status == 503 and last_body["status"] == "not_ready"
+          PY
+
+          # Verify down (without -v) -> up preserves /data/telemetry.db
+          docker compose down
+          docker compose up -d
+          sleep 4
+          docker compose exec -T rankguard python -c "
+          import os, sqlite3
+          db = os.environ['LOCAL_SQLITE_PATH']
+          assert db == '/data/telemetry.db', db
+          con = sqlite3.connect(db)
+          tables = {r[0] for r in con.execute(\"SELECT name FROM sqlite_master WHERE type='table'\")}
+          assert 'bundle_registry' in tables and 'prediction_logs' in tables, tables
+          pred_count = con.execute('SELECT COUNT(*) FROM prediction_logs').fetchone()[0]
+          print('Post-restart SQLite tables:', sorted(tables), 'prediction_logs:', pred_count)
+          if os.environ.get('HAS_BUNDLES', '').lower() == 'true':
+              assert pred_count >= 6, f'Expected >=6 persisted prediction rows, got {pred_count}'
+          "
+          docker compose down -v

@@ -593,3 +593,69 @@ def test_api_import_excludes_heavy_training_and_plotting_modules() -> None:
         check=False,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.req("SVC-001", "SVC-004", "SVC-006", "NFR-006")
+def test_8a_single_worker_bundle_restart_persistence_and_no_cloud_imports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """8A (§8.6 B/E/H): Telemetry + active bundle persist across restart; zero cloud imports."""
+    import sqlite3
+
+    db_path = tmp_path / "persistent_telemetry.db"
+    monkeypatch.setenv("STORAGE_BACKEND", "local")
+    monkeypatch.setenv("LOCAL_SQLITE_PATH", str(db_path))
+    monkeypatch.setenv("RANKGUARD_ADMIN_TOKEN", "test-restart-token")
+
+    # 1. Boot worker 1, score /predict + /predict-batch, and activate v1.0.1
+    app1 = create_app()
+    assert "supabase" not in sys.modules
+    c1 = TestClient(app1)
+    assert c1.get("/health").json()["model_version"] == "v1.0.2"
+
+    sample = {
+        "age": 38,
+        "job": "admin.",
+        "marital": "married",
+        "education": "university.degree",
+        "default": "no",
+        "housing": "yes",
+        "loan": "no",
+        "contact": "cellular",
+        "month": "may",
+        "day_of_week": "mon",
+        "pdays": 999,
+        "previous": 0,
+        "poutcome": "nonexistent",
+    }
+    r1 = c1.post("/predict", json=sample)
+    assert r1.status_code == 200
+    r_batch = c1.post("/predict-batch", json={"records": [sample] * 5})
+    assert r_batch.status_code == 200 and r_batch.json()["valid_count"] == 5
+
+    # Demonstrate why --workers 1 is mandatory: a concurrent second process keeps v1.0.2 in RAM
+    app_concurrent = create_app()
+    c_concurrent = TestClient(app_concurrent)
+    assert c_concurrent.get("/health").json()["model_version"] == "v1.0.2"
+
+    r_act = c1.post(
+        "/bundles/activate",
+        json={"version": "v1.0.1", "reason": "restart_persistence_test"},
+        headers={"Authorization": "Bearer test-restart-token"},
+    )
+    assert r_act.status_code == 200
+    assert c1.get("/health").json()["model_version"] == "v1.0.1"
+    assert c_concurrent.get("/health").json()["model_version"] == "v1.0.2"
+
+    # 2. Simulate full process/container restart against the same persistent SQLite DB
+    app_restarted = create_app()
+    c_restarted = TestClient(app_restarted)
+    h_restarted = c_restarted.get("/health").json()
+    assert h_restarted["status"] == "ready"
+    assert h_restarted["model_version"] == "v1.0.1"
+
+    with sqlite3.connect(db_path) as con:
+        pred_rows = con.execute("SELECT COUNT(*) FROM prediction_logs").fetchone()[0]
+        reg_rows = con.execute("SELECT COUNT(*) FROM bundle_registry").fetchone()[0]
+    assert pred_rows == 6
+    assert reg_rows >= 2

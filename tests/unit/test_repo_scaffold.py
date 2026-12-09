@@ -350,6 +350,9 @@ def test_p19_handover_zip_complete_clean_and_passes_consistency(tmp_path: Path) 
             "PROVENANCE.md",
             ".gitattributes",
             ".gitignore",
+            "Dockerfile",
+            "docker-compose.yml",
+            ".dockerignore",
             "reports/incident_log.csv",
             "artifacts/v1.0.2/freeze_manifest.json",
             "REVISION",
@@ -514,3 +517,53 @@ def test_s308_archives_exclude_coverage_artifacts(tmp_path: Path) -> None:
             or Path(n).name == "coverage.xml"
             for n in names
         ), f"Coverage file leaked into {script_name}: {names}"
+
+
+@pytest.mark.req("SVC-001", "NFR-007", "GOV-003")
+def test_8a_docker_and_compose_hardening_contract() -> None:
+    """8A (§8.6 A-H): Verify Dockerfile, Compose, .dockerignore, .env.example, and ADR-023."""
+    import yaml
+
+    df = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "FROM python:3.12-slim@sha256:" in df
+    assert "requirements-serve.txt uvicorn==0.54.0" in df
+    assert "requirements.txt" not in df
+    assert "--no-deps ." in df
+    assert "USER rankguard" in df
+    assert "LOCAL_SQLITE_PATH=/data/telemetry.db" in df
+    assert "urllib.request.urlopen('http://127.0.0.1:8000/health'" in df
+    assert '"--workers", "1"' in df
+
+    dc_raw = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    dc = yaml.safe_load(dc_raw)
+    svc = dc["services"]["rankguard"]
+    assert "127.0.0.1:8000:8000" in svc["ports"]
+    assert svc["environment"]["STORAGE_BACKEND"] == "local"
+    assert svc["environment"]["LOCAL_SQLITE_PATH"] == "/data/telemetry.db"
+    assert "RANKGUARD_SEALED_TEST_PATH" not in svc["environment"]
+    assert "./artifacts:/app/artifacts:ro" in svc["volumes"]
+    assert "rankguard_data:/data" in svc["volumes"]
+    assert svc["read_only"] is True
+    assert "rankguard_data" in dc["volumes"]
+
+    di_lines = {
+        line.strip()
+        for line in (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    }
+    assert "artifacts/" not in di_lines and "artifacts" not in di_lines
+    for req_excl in ("data/", ".git/", ".env", "handover/", ".rankguard/", "*.db"):
+        assert req_excl in di_lines, f".dockerignore missing exclusion: {req_excl}"
+
+    env_text = (ROOT / ".env.example").read_text(encoding="utf-8")
+    assert "SUPABASE_URL" not in env_text
+    assert "SUPABASE_SERVICE_ROLE_KEY" not in env_text
+    assert "STORAGE_BACKEND=local" in env_text
+
+    vercel_readme = (ROOT / "deploy" / "vercel" / "README.md").read_text(encoding="utf-8")
+    assert "DEPRECATED" in vercel_readme and "ADR-023" in vercel_readme
+
+    adrs = (ROOT / "docs" / "decision_log.md").read_text(encoding="utf-8")
+    assert "## ADR-023:" in adrs
+    assert "Superseded in part by:** `ADR-023`" in adrs
+    assert "Superseded by:** `ADR-023`" in adrs

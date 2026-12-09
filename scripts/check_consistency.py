@@ -258,6 +258,26 @@ matrix_md = "\n".join(matrix_lines) + "\n"
 if uncovered_ids:
     err(f"Uncovered SRS IDs (missing @pytest.mark.req and waiver): {', '.join(uncovered_ids)}")
 
+# ---- 8. Local/self-hosted Docker packaging contract (ADR-023 / 8A)
+for _df_name in ("Dockerfile", "docker-compose.yml", ".dockerignore"):
+    if not (ROOT / _df_name).is_file():
+        err(f"Missing required 8A deployment file: {_df_name}")
+if (ROOT / "Dockerfile").is_file():
+    _df_text = read("Dockerfile")
+    _uv_pin = full.get("uvicorn", "")
+    if _uv_pin and f"uvicorn=={_uv_pin}" not in _df_text:
+        err(f"Dockerfile must pin uvicorn=={_uv_pin} matching requirements.txt")
+    if '"--workers", "1"' not in _df_text:
+        err("Dockerfile CMD must enforce --workers 1 (ADR-023 / §8.6 B)")
+    if "python:3.12-slim@sha256:" not in _df_text:
+        err("Dockerfile must pin python:3.12-slim by OCI digest (§8.6 D)")
+if (ROOT / "docker-compose.yml").is_file():
+    _dc_text = read("docker-compose.yml")
+    if "127.0.0.1:8000:8000" not in _dc_text:
+        err("docker-compose.yml must bind localhost-only 127.0.0.1:8000:8000 by default (§8.6 G)")
+    if "./artifacts:/app/artifacts:ro" not in _dc_text:
+        err("docker-compose.yml must mount ./artifacts read-only (§8.6 C/E)")
+
 matrix_path = ROOT / "docs" / "traceability_matrix.md"
 if "--write-traceability" in sys.argv:
     with matrix_path.open("w", encoding="utf-8", newline="\n") as _mf:

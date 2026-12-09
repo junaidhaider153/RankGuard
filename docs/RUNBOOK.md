@@ -33,3 +33,24 @@ Initiate a candidate intercept recalibration review **only when all of the follo
 | `near_constant_consecutive_batches` | `INFO` | `ml_oncall` | Binary mode JSD `> 0.05` on `previous`/`pdays` for 2 batches | Confirm whether prior-contact campaign cadence intentionally shifted; non-paging unless accompanied by Layer 3 drop |
 | `labeled_ap_drop` / `labeled_lift_drop` | `RETRAIN_REVIEW` | `ml_lead` | `>= 200` delayed positives and `> 20%` drop vs baseline | Run offline diagnosis on dev/labeled cohort; initiate Section 1 recalibration or new candidate review (< 3 days) |
 
+## 3. Local/Self-Hosted Docker Deployment, Backup & Security SOP (`ADR-023`, `8A`)
+
+- **Startup & readiness:** Copy `.env.example` to `.env` (no cloud credentials needed; ensure verified `artifacts/v1.0.2/*.joblib` are present from the handover ZIP) and run `docker compose up --build -d`. The container runs as non-root user `rankguard` (`uid 10001`) with a read-only rootfs, read-only `./artifacts:/app/artifacts:ro` bundle mount, writable `/data` volume (`LOCAL_SQLITE_PATH=/data/telemetry.db`), Python `urllib` health check against `http://127.0.0.1:8000/health`, and strictly **`--workers 1`** (multi-worker processes sharing one SQLite file diverge in memory after `POST /bundles/activate`).
+- **Stop vs destroy:**
+  - `docker compose down` stops and removes the container while **preserving** the `rankguard_data` SQLite volume (prediction logs, delayed outcomes, drift reports, and `bundle_registry` survive restarts).
+  - **`docker compose down -v` deletes the `rankguard_data` volume and permanently erases all stored telemetry and bundle-activation history.**
+- **SQLite volume backup & restore:**
+  ```bash
+  # Backup /data/telemetry.db from the named volume (stop container first or use sqlite3 .backup)
+  docker compose stop rankguard
+  docker run --rm -v rankguard_rankguard_data:/data:ro -v "$PWD/backups:/backup" alpine cp /data/telemetry.db /backup/telemetry-$(date -u +%Y%m%dT%H%M%SZ).db
+  docker compose start rankguard
+
+  # Restore (replaces telemetry.db; keep container stopped during copy)
+  docker compose stop rankguard
+  docker run --rm -v rankguard_rankguard_data:/data -v "$PWD/backups:/backup:ro" alpine cp /backup/<file>.db /data/telemetry.db
+  docker compose start rankguard
+  ```
+- **Non-localhost / LAN exposure gate:** `/health`, `/predict`, and `/predict-batch` are unauthenticated by design (only `POST /bundles/activate` requires `RANKGUARD_ADMIN_TOKEN`). Keep `127.0.0.1:8000:8000` for local use. Before binding to a LAN interface, require an authenticating reverse proxy (TLS + bearer/API-key auth) and explicit CORS configuration.
+- **Sealed-data boundary:** Leave `RANKGUARD_SEALED_TEST_PATH` unset in containers; `.dockerignore` excludes `data/`, `.git/`, `.env`, and `handover/`. Never run `evaluate_frozen_split(split="final_test")` from a serving container.
+

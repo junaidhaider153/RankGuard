@@ -11,11 +11,11 @@
     },
     "UI-001": {
       "status": "waived",
-      "reason": "Optional Phase 8 read-only Next.js showcase UI (priority X) deferred strictly per ADR-013 and AGENTS.md section 4."
+      "reason": "Optional Phase 8B local read-only web UI (priority X) deferred per ADR-023 and human-lead scope decision (8A delivers local/self-hosted Dockerized FastAPI + SQLite API; Vercel/Supabase showcase retired)."
     },
     "UI-002": {
       "status": "waived",
-      "reason": "Optional Phase 8 Supabase persistence UI adapter (priority X) deferred strictly per ADR-013 and AGENTS.md section 4."
+      "reason": "Optional Phase 8 cloud persistence UI adapter (priority X) retired per ADR-023 (local/self-hosted SQLite via STORAGE_BACKEND=local and persistent /data volume is the sole supported persistence backend; no Supabase runtime)."
     }
   }
 }
