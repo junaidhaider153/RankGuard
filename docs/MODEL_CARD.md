@@ -38,7 +38,7 @@
   - `train [0, 24712)`: `24,712` rows, `1,188` positives (**`4.81%`** prevalence), only `130` rows (`0.526%`) with `previous > 0`.
   - `calibration [24712, 28831)`: `4,119` rows, `418` positives (**`10.15%`** prevalence), `21.17%` (`872`) with `previous > 0`.
   - `policy_validation [28831, 32950)`: `4,119` rows, `494` positives (**`11.99%`** prevalence), `30.91%` (`1,273`) with `previous > 0`.
-  - `final_test [32950, 41188)`: `8,238` rows, `2,540` positives (**`30.83%`** prevalence), `40.67%` (`3,350`) with `previous > 0` (`1,205` with `poutcome="success"`), evaluated **once** under signed lock (`LIMITED PILOT`).
+  - `final_test [32950, 41188)`: `8,238` rows, `2,540` positives (**`30.83%`** prevalence), `40.67%` (`3,350`) with `previous > 0` (`1,205` with `poutcome="success"`), evaluated **once** under committed attestation lock (`LIMITED PILOT`).
 - **Severe Non-Stationarity:** Adversarial AUC separating `train` vs later blocks reaches `0.9998` / `0.9972` with regime features (`month`, `day_of_week`, `contact`) and `0.68-0.76` on Set `A_no_regime`.
 
 ---

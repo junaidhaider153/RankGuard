@@ -438,3 +438,23 @@ def test_p27_planning_docs_reconciliation_addenda_preserved_and_consistent() -> 
     assert '"provenance"' in trd
     assert "2,000" in trd
     assert "22" in trd
+
+
+@pytest.mark.req("GOV-001", "GOV-002", "GOV-004")
+def test_s304_provenance_final_evaluation_hashes_match_disk() -> None:
+    """S3-04: PROVENANCE.md Final Evaluation Record hashes match stored files byte-for-byte."""
+    import hashlib
+
+    prov = (ROOT / "PROVENANCE.md").read_text(encoding="utf-8")
+    assert "## Final Evaluation Record" in prov
+    assert "453665d" in prov
+    assert "committed attestation" in prov
+    for rel in (
+        "artifacts/v1.0.2/final_test_authorization.json",
+        "reports/final_metrics.json",
+        "reports/release_decision.json",
+        "reports/final_test_access_log.json",
+        "data/manifests/.final_test_consumed.json",
+    ):
+        digest = hashlib.sha256((ROOT / rel).read_bytes()).hexdigest()
+        assert digest in prov, f"PROVENANCE.md missing exact SHA-256 for {rel}: {digest}"

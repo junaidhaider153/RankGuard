@@ -508,7 +508,7 @@ def load_final_test(
     record_access: bool = True,
     human_approved_retry_reason: str | None = None,
 ) -> pd.DataFrame:
-    """Load sealed `[32950, 41188)` once strictly after signed authorization (P1-5 / GOV-002)."""
+    """Load sealed `[32950, 41188)` once strictly after committed attestation (P1-5 / GOV-002)."""
     config = cfg or load_bank_marketing_config()
     repo_root = get_repo_root()
     freeze_path = freeze_manifest_path or (repo_root / DEFAULT_FREEZE_MANIFEST_PATH)

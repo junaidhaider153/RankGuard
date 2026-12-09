@@ -363,7 +363,7 @@ def validate_final_test_authorization(
     """Require committed human-lead authorization matching freeze SHA before final-test access."""
     if not authorization_path.is_file():
         raise FinalTestLockError(
-            f"Final test authorization missing at {authorization_path}; a signed "
+            f"Final test authorization missing at {authorization_path}; a committed attestation "
             "final_test_authorization.json matching freeze_manifest_sha256 is required."
         )
     try:
