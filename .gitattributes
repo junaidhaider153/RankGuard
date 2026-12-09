@@ -1,5 +1,10 @@
-# Preserve exact frozen bytes in artifact bundles across OSes (S-04)
+# Preserve exact frozen bytes in artifact bundles and hashed JSON provenance files across OSes (S-04)
 artifacts/** -text
+reports/monitoring_reference_stats.json -text
+reports/final_metrics.json -text
+reports/release_decision.json -text
+reports/final_test_access_log.json -text
+data/manifests/.final_test_consumed.json -text
 *.joblib binary
 *.pkl binary
 *.parquet binary
