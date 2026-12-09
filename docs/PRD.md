@@ -1,10 +1,10 @@
 # Product Requirements Document (PRD) — RankGuard
 
 **Project Name:** RankGuard  
-**Flagship Blueprint:** Campaign Intelligence (InvoZone Practical ML Engineering Capstone)  
+**Flagship Blueprint:** Campaign Intelligence (UCI Bank Marketing Decision-Support Benchmark)  
 **Document Version:** 1.1.0 (revised 2026-11-20 after development-data audit) · **Bundle Version:** v1.0.0  
 **Status:** Approved for Phase 1 Kickoff — requirements revised by measured evidence (see §1.1)  
-**Owner:** Junaid Haider (AI/ML Intern, InvoZone)
+**Owner:** Junaid Haider
 
 ---
 
@@ -16,7 +16,7 @@ Most open-source tabular ML repositories stop at notebook accuracy scores, frequ
 
 RankGuard is architected in two cleanly separated layers:
 1. **Layer 1 — Reusable Core Engine (`src/rankguard/`):** A config-driven Python package implementing leakage-safe temporal splits, held-out probability calibration, capacity- and expected-value-constrained batch ranking, workload estimation, 16 standardized ML chaos drills, 3-layer drift monitoring, and atomic versioned artifact bundles.
-2. **Layer 2 — Reference Blueprint (`Campaign Intelligence`):** A complete, rubric-verified implementation of the InvoZone bank telemarketing decision-support system built on the UCI Bank Marketing dataset (`bank-additional-full.csv`).
+2. **Layer 2 — Reference Blueprint (`Campaign Intelligence`):** A complete, end-to-end reference implementation of a bank telemarketing decision-support system built on the UCI Bank Marketing dataset (`bank-additional-full.csv`).
 
 ---
 
@@ -56,7 +56,7 @@ A retail bank marketing team runs outbound telemarketing campaigns for term-depo
 ### 2.2 Target Personas
 - **ML Engineers & Data Scientists (Open-Source Community):** Developers seeking a clean, production-grade reference template for classical tabular ML governance, calibration, decision policies, and chaos testing on CPU hardware.
 - **Marketing Operations Managers (Blueprint Stakeholders):** Decision-makers who need ranked outreach lists, explicit trade-off curves (capacity vs. lift vs. workload), and clear Go/No-Go risk transparency.
-- **Technical Evaluators / Hiring Reviewers (InvoZone):** Reviewers evaluating end-to-end engineering discipline, methodological honesty, reproducibility, and live incident defense.
+- **Technical Evaluators & Engineering Reviewers:** Reviewers evaluating end-to-end engineering discipline, methodological honesty, reproducibility, and live incident defense.
 
 ---
 

@@ -9,7 +9,10 @@ description = "Policy-aware tabular ML engine: leakage-safe temporal splits, hel
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-# Vercel's Python runtime supports 3.12 / 3.13 / 3.14 (not 3.11); 3.12 is what this repo was verified on.
+authors = [
+  { name = "Junaid Haider", email = "junaid@users.noreply.github.com" },
+]
+# Verified on Python 3.12 (see .python-version and ADR-005).
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "numpy>=2.5,<3", "pandas>=3.0,<4", "scipy>=1.18,<2", "scikit-learn>=1.9,<1.10",
@@ -23,6 +26,11 @@ dev   = ["pytest>=9", "pytest-cov>=7", "ruff>=0.17", "mypy>=2.4", "hypothesis>=6
 
 [project.scripts]
 rankguard = "rankguard.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/junaidhaider153/RankGuard"
+Repository = "https://github.com/junaidhaider153/RankGuard"
+Issues = "https://github.com/junaidhaider153/RankGuard/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

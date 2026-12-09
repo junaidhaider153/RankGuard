@@ -1,7 +1,7 @@
 # RankGuard
 
 CPU-only, policy-aware tabular-ML engine: leakage-safe temporal splits, held-out probability calibration, capacity-constrained ranking, workload regression, 22 seeded failure drills, three-layer drift monitoring, and hash-verified, rollback-able model bundles.  
-Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering Capstone, UCI Bank Marketing).
+Flagship blueprint: **Campaign Intelligence** (UCI Bank Marketing telemarketing benchmark).
 
 > **Status:** Phases 1–7 **complete** (`v1.0.2` freeze under `ADR-020`; `22/22` chaos drills pass; `87/87` SRS IDs mapped). **Single-touch final test `[32950, 41188)` evaluated (`LIMITED PILOT`, `ADR-021`)** — see `reports/final_metrics.json`, `reports/release_decision.json`, `reports/release_decision_addendum.md`, `reports/FINAL_REPORT.md`, and `PROVENANCE.md`.  
 > **Result in one line:** **`LIMITED PILOT`** — ranking beat random (`1.306x` chunked / `1.599x` pooled lift, `+15,518.5` value uplift), calibration skill failed (`BSS = -0.12159` under `+18.84 pp` prevalence shift), a simple `poutcome == "success"` rule outperformed the model (`1.438x` chunked / `1.688x` pooled), and Lab A workload forecasts (`+180.7%` bias) are not fit for staffing ([`reports/release_decision_addendum.md`](reports/release_decision_addendum.md)).
@@ -35,7 +35,7 @@ Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering
 ## Quickstart & Local/Self-Hosted Deployment (`STORAGE_BACKEND=local`, zero secrets, `ADR-023`)
 
 ### Primary Path — Docker Compose (Local / Self-Hosted FastAPI + Persistent SQLite)
-> **Bundle binaries note:** `*.joblib` model weights are git-ignored. Run from an extracted `handover/rankguard-handover.zip` archive (which includes `artifacts/v1.0.2/*.joblib`), or place the verified `artifacts/` directory in the repo root before starting Compose (mounted read-only at `/app/artifacts:ro`).
+> **Model binaries & security note:** `*.joblib` weights and `handover/` are git-ignored. For a fresh Git clone, download `rankguard-handover.zip` (and verify its SHA-256) from [GitHub Releases](https://github.com/junaidhaider153/RankGuard/releases/latest) and extract `artifacts/` into the repo root before running Compose (mounted read-only at `/app/artifacts:ro`). **Security warning:** Model bundles are pickle/joblib files and must only be loaded after verifying they match the trusted SHA-256 pins in [`configs/trusted_bundles.json`](configs/trusted_bundles.json) (see [`SECURITY.md`](SECURITY.md)).
 
 ```bash
 # 1. Configure (zero cloud credentials required)
@@ -91,8 +91,8 @@ The official raw file belongs at `data/raw/bank-additional-full.csv` (git-ignore
 - **Propensity != Uplift & Teaching Economics:** Economics (`value = 100`, `cost = 5`, break-even `p > 0.05`) are invented teaching assumptions. In `policy_validation [28831, 32950)`, `99.83%` of rows clear break-even so **20% capacity—not EV—is the operative constraint** (`expected_value_capped_20pct == capacity_only_20pct`); moreover, `/predict-batch` caps requests at `1,000` rows per batch so sequential chunked selection achieves `10,985.0` (`lift = 1.5298`) vs `11,985.0` (`lift = 1.6311`) when pooled across all `4,119` rows.
 - Data citation: Moro, Rita & Cortez (2014), UCI, DOI `10.24432/C5K306`, CC BY 4.0.
 
-## InvoZone Rubric Handover Map (Brief p. 23)
-| Brief Path / Artifact | RankGuard Location |
+## Repository & Handover Artifact Map
+| Artifact Category | RankGuard Location |
 | :--- | :--- |
 | `README.md` | `README.md` |
 | `requirements.txt`; `config.yaml` | `requirements.txt`; `configs/bank_marketing.yaml` & `configs/policy_default.yaml` |

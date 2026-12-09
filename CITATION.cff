@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use RankGuard or its Campaign Intelligence benchmark, please cite this repository and the underlying UCI Bank Marketing dataset."
+title: "RankGuard: CPU-Only Policy-Aware Tabular ML & Chaos-Testing Engine"
+type: software
+version: "1.0.2"
+license: MIT
+repository-code: "https://github.com/junaidhaider153/RankGuard"
+url: "https://github.com/junaidhaider153/RankGuard"
+authors:
+  - family-names: "Haider"
+    given-names: "Junaid"
+    email: "junaid@users.noreply.github.com"
+references:
+  - type: dataset
+    title: "Bank Marketing"
+    authors:
+      - family-names: "Moro"
+        given-names: "Sérgio"
+      - family-names: "Rita"
+        given-names: "Paulo"
+      - family-names: "Cortez"
+        given-names: "Paulo"
+    year: 2014
+    publisher:
+      name: "UCI Machine Learning Repository"
+    doi: "10.24432/C5K306"
+    license: "CC-BY-4.0"
+  - type: article
+    title: "A data-driven approach to predict the success of bank telemarketing"
+    authors:
+      - family-names: "Moro"
+        given-names: "Sérgio"
+      - family-names: "Cortez"
+        given-names: "Paulo"
+      - family-names: "Rita"
+        given-names: "Paulo"
+    journal: "Decision Support Systems"
+    volume: 62
+    start: 22
+    end: 31
+    year: 2014
+    doi: "10.1016/j.dss.2014.03.001"
