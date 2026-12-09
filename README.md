@@ -28,6 +28,7 @@ Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering
 | `docs/REPRODUCTION_LOG.md` | NFR-003 clean CPU / Colab parity reproduction procedure & evidence |
 | `reports/FINAL_REPORT.md` & `reports/release_decision_addendum.md` | Technical handover report (`Section 7 LIMITED PILOT`, `ADR-021`, `ADR-022`) & factual gate/heuristic addendum (`S3-02`) |
 | `PROVENANCE.md` | Immutable `pre-final-test` Git baseline tag (`086f699`), v1.3 planning-kit anchor & `experiments.csv` reconciliation |
+| `.github/workflows/ci.yml` & `.github/dependabot.yml` | Cross-OS GitHub Actions CI (`ubuntu-latest` + `windows-latest`, `--cov-fail-under=80` fast / `85` nightly, `pip-audit`, `lean-serve-smoke`, SHA-pinned actions) & weekly Dependabot |
 | `deploy/vercel/` | Optional, **unverified** Phase 8 UI draft (deferred per `ADR-013`) |
 
 ## Quickstart & Local Setup (`STORAGE_BACKEND=local`, zero secrets)
@@ -50,8 +51,9 @@ mypy src                                                   # strict static typin
 pytest tests/unit tests/integration -m "not final_test"    # unit + integration tests (never opens final_test)
 rankguard score-batch --input <csv> --output <csv>         # CLI scoring on v1.0.2
 uvicorn rankguard.api:create_app --factory --port 8000     # FastAPI service (/health, /predict, /predict-batch)
-make handover                                              # cross-platform ZIP with binaries & SHA-256 checksums
+make handover                                              # cross-platform ZIP with binaries, .github/, .agents/ & SHA-256 checksums
 ```
+Always package handover archives via `make handover` (`python scripts/make_handover.py`) rather than manual OS zipping so hidden dot-folders (`.github/`, `.agents/`) and SHA-256 checksums are preserved. CI workflow definitions live in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [`.github/dependabot.yml`](.github/dependabot.yml).
 The official raw file belongs at `data/raw/bank-additional-full.csv` (git-ignored and removed post-acquisition per `.agents/rules/sealed-data-lock.md`). Expected SHA-256: `74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8`.
 
 ## Planning scripts (read-only historical diagnostics)
