@@ -1,6 +1,6 @@
 # RankGuard — lean INFERENCE-ONLY dependencies (Phase 8 serverless showcase + local API).
 # Tested on Python 3.12.3 (Vercel Python runtime supports 3.12 / 3.13 / 3.14 — NOT 3.11).
-numpy==2.5.4
+numpy==2.5.5
 pandas==3.0.6
 scipy==1.18.1
 scikit-learn==1.9.1
