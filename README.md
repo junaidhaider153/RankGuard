@@ -3,7 +3,8 @@
 CPU-only, policy-aware tabular-ML engine: leakage-safe temporal splits, held-out probability calibration, capacity-constrained ranking, workload regression, 22 seeded failure drills, three-layer drift monitoring, and hash-verified, rollback-able model bundles.  
 Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering Capstone, UCI Bank Marketing).
 
-> **Status:** Phases 1–7 **complete** (`v1.0.2` freeze under `ADR-020`; `22/22` chaos drills pass; `87/87` SRS IDs mapped). **Single-touch final test `[32950, 41188)` evaluated (`LIMITED PILOT`, `ADR-021`)** — see `reports/final_metrics.json`, `reports/release_decision.json`, `reports/FINAL_REPORT.md`, and `PROVENANCE.md`.
+> **Status:** Phases 1–7 **complete** (`v1.0.2` freeze under `ADR-020`; `22/22` chaos drills pass; `87/87` SRS IDs mapped). **Single-touch final test `[32950, 41188)` evaluated (`LIMITED PILOT`, `ADR-021`)** — see `reports/final_metrics.json`, `reports/release_decision.json`, `reports/release_decision_addendum.md`, `reports/FINAL_REPORT.md`, and `PROVENANCE.md`.  
+> **Result in one line:** **`LIMITED PILOT`** — ranking beat random (`1.306x` chunked / `1.599x` pooled lift, `+15,518.5` value uplift), calibration skill failed (`BSS = -0.12159` under `+18.84 pp` prevalence shift), a simple `poutcome == "success"` rule outperformed the model (`1.438x` chunked / `1.688x` pooled), and Lab A workload forecasts (`+180.7%` bias) are not fit for staffing ([`reports/release_decision_addendum.md`](reports/release_decision_addendum.md)).
 
 ## Start here
 1. `docs/DATASET_ANALYSIS.md` — measured dataset & shift findings that govern feature/split design.
@@ -25,7 +26,7 @@ Flagship blueprint: **Campaign Intelligence** (InvoZone Practical ML Engineering
 | `docs/THREAT_MODEL.md` | Pickle/joblib deserialization trust boundary, TOCTOU defense, SHA-256 verification, API bounds |
 | `docs/VERSIONING.md` | Five version namespaces (`package 1.0.0`, bundles `v0.9.0` (`drill_only`), `v1.0.0`, `v1.0.1`, `v1.0.2`, schema, policy, docs) |
 | `docs/REPRODUCTION_LOG.md` | NFR-003 clean CPU / Colab parity reproduction procedure & evidence |
-| `reports/FINAL_REPORT.md` | 8–12 page technical handover report (`Section 7 LIMITED PILOT`, `ADR-021`) |
+| `reports/FINAL_REPORT.md` & `reports/release_decision_addendum.md` | Technical handover report (`Section 7 LIMITED PILOT`, `ADR-021`, `ADR-022`) & factual gate/heuristic addendum (`S3-02`) |
 | `PROVENANCE.md` | Immutable `pre-final-test` Git baseline tag (`086f699`), v1.3 planning-kit anchor & `experiments.csv` reconciliation |
 | `deploy/vercel/` | Optional, **unverified** Phase 8 UI draft (deferred per `ADR-013`) |
 
